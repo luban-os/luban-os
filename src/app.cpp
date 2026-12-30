@@ -821,11 +821,13 @@ struct App::State {
                 if (auto* const now = in_front(); now && now->terminal) now->terminal->paste(text);
             };
             const auto does = [this](std::string_view action) { return [this, action] { does_to_screen(action); }; };
+            // Touched, not typed at: no keys are named.
+            const auto key_hint = [this](std::string_view keys) { return std::string(options.touch ? std::string_view{} : keys); };
             return {omui::text_grid(std::move(with), source),
                     omui::context_menu({.id = "screen.menu", .label = omui::translate("os.terminal", Value{})},
-                                       {omui::menu_item({.id = "screen.copy", .disabled = omui::computed([this] { return !selected.get(); }), .shortcut = std::string("Ctrl+Shift+C"),
+                                       {omui::menu_item({.id = "screen.copy", .disabled = omui::computed([this] { return !selected.get(); }), .shortcut = key_hint("Ctrl+Shift+C"),
                                                          .text = omui::translate("os.copy", Value{}), .on_activated = does("copy")}),
-                                        omui::menu_item({.id = "screen.paste", .shortcut = std::string("Ctrl+Shift+V"), .text = omui::translate("os.paste", Value{}), .on_activated = does("paste")}),
+                                        omui::menu_item({.id = "screen.paste", .shortcut = key_hint("Ctrl+Shift+V"), .text = omui::translate("os.paste", Value{}), .on_activated = does("paste")}),
                                         omui::menu_item({.id = "screen.all", .text = omui::translate("os.select_all", Value{}), .on_activated = does("select_all")})})};
         });
     }
