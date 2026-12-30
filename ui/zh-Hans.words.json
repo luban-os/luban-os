@@ -6,6 +6,7 @@
   "effect_read": "可以读", "effect_reversible": "可以做能撤回的事", "effect_irreversible": "可以做不能撤回的事", "effect_external": "可以访问外部",
   "floating": "Mui",
   "on_desktop": "退到后台时留在桌面上",
+  "source": "软件源", "source_cn": "国内", "source_global": "国际",
   "colour_own": "靛蓝",
   "colour_cream": "米色",
   "colour_black_white": "黑白花",

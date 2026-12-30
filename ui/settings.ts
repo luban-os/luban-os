@@ -2,7 +2,7 @@
 import { column, given, icon, row, run, segmented, separator, slot, text, toggle, toolButton, tr, view, when, event } from "openmui";
 
 const luban = given("luban", {}), look = given("look", "system");
-const phone = given("phone", false), onDesktop = given("on_desktop", true);
+const phone = given("phone", false), onDesktop = given("on_desktop", true), packageSource = given("package_source", "");
 
 const entry = (id: string, glyph: string, title: string, note: unknown) => toolButton(
   { id: `settings.${id}`, label: tr(title), width: "100%", height: "auto", justify: "start", onActivated: run("os.page", { to: id }) },
@@ -23,6 +23,11 @@ export default view("settings", column({ id: "settings.all", width: "100%", gap:
     segmented({ id: "settings.look.choose", label: tr("os.look"), value: look, options: ["system", "light", "dark"],
       labels: [tr("os.look_system"), tr("os.look_light"), tr("os.look_dark")], onChanged: run("os.appearance", { look: event.value }) }),
   ]),
+  when(phone, column({ id: "settings.source", gap: 8, paddingX: 10, paddingY: 6 }, [
+    text({ id: "settings.source.title", text: tr("os.source"), style: "label" }),
+    segmented({ id: "settings.source.choose", label: tr("os.source"), value: packageSource, options: ["CN", "GLOBAL"],
+      labels: [tr("os.source_cn"), tr("os.source_global")], onChanged: run("os.package_source", { from: event.value }) }),
+  ])),
   column({ id: "settings.mui", gap: 8, paddingX: 10, paddingY: 6 }, [
     text({ id: "settings.mui.title", text: tr("os.floating"), style: "label" }),
     slot("colours"),

@@ -44,7 +44,7 @@ Phone                        Mui tapped                    Mui held
 | First card | the systems, agents, settings |
 | A system | open a terminal; what runs (stop); versions (go back one); at the foot: remove |
 | Agents | the agents with a name and what runs for them (stop) |
-| Settings | permissions, this machine, appearance, Mui, about |
+| Settings | permissions, this machine, appearance, the package source (phone), Mui, about |
 | Permissions | what is let for longer (take back) |
 | This machine | what it cannot do, and what is done instead |
 | A question | who, what, where; no, once, 2 hours, always |
@@ -63,7 +63,7 @@ A terminal of the application is a terminal in a Luban system. It begins with a 
 | there is a system | a terminal in the one used last |
 | there was a system, and the package is another | a terminal in which the images are unpacked and `xlings` is put in again, which then enters that system |
 
-On a phone the package carries `luban`: its runner and terminal maker as native libraries, its images as an asset. The first start unpacks the images and installs `xlings` in the same terminal, so that what takes time is seen; later starts skip both. A package built without them says that it has no `luban`.
+On a phone the package carries `luban`: its runner and terminal maker as native libraries, its images as an asset. The first start unpacks the images and installs `xlings` in the same terminal, so that what takes time is seen; later starts skip both. A package built without them says that it has no `luban`. Where packages come from is chosen with the first start by the device's time zone and language, the mainland's mirror in mainland China, and is changed in the settings; a terminal in a system may not change it.
 
 ## 3. Texture
 

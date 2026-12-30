@@ -67,6 +67,12 @@ Device this_device() {
     out.ready = programs / ".package";
     std::string unpacked;
     if (std::ifstream file{out.ready}; file) std::getline(file, unpacked);
+    // Packages come from the nearer mirror: the mainland's by the device's time zone or language until the person chooses.
+    // xlings is told from a run of luban's in no system, where it is the owner's.
+    out.package_source = app.files / "package-source";
+    out.chooses_package_source = {"run", "--", "/system/bin/sh", "-c",
+                          shell_word(text(app.files / ".xlings" / "bin" / "xlings")) + " config --mirror \"$1\" </dev/null", "sh"};
+
     // What the first start does, shown in its terminal: the images unpacked, and xlings, which systems are made of,
     // installed into the application's own directory (both again with another package).
     const auto installed = app.files / ".xlings-installed";
@@ -93,6 +99,18 @@ Device this_device() {
             "{0} {1} run -- /system/bin/sh -c {2} > {4} 2>&1 || {{ cat {4}; exit 1; }}\n"  // (said only where it fails)
             ": > {3}\n",
             shell_word(text(runner)), shell_word(text(programs / "luban.oke")), shell_word(self_install), shell_word(text(installed)),
+            shell_word(text(temporary / "xlings-install.log")));
+        // (A mirror that could not be set does not stop the first start.)
+        std::string choose;
+        for (const auto& word : out.chooses_package_source) choose += " " + shell_word(word);
+        out.prepare += std::format(
+            "source=$(cat {0} 2>/dev/null || :)\n"
+            "[ -n \"$source\" ] || case \"$(getprop persist.sys.timezone) $(getprop persist.sys.locale) $(getprop ro.product.locale)\" in\n"
+            "*Asia/Shanghai*|*Asia/Chongqing*|*Asia/Urumqi*|*zh-CN*|*zh-Hans-CN*) source=CN ;;\n"
+            "*) source=GLOBAL ;;\n"
+            "esac\n"
+            "{1} {2}{3} \"$source\" >> {4} 2>&1 && printf '%s\\n' \"$source\" > {0}\n",
+            shell_word(text(out.package_source)), shell_word(text(runner)), shell_word(text(programs / "luban.oke")), choose,
             shell_word(text(temporary / "xlings-install.log")));
     }
     if (!out.prepare.empty()) out.prepare = "set -e\n" + out.prepare;

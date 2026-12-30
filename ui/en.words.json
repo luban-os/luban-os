@@ -6,6 +6,7 @@
   "effect_read": "may read", "effect_reversible": "may do what can be taken back", "effect_irreversible": "may do what cannot be taken back", "effect_external": "may reach outside",
   "floating": "Mui",
   "on_desktop": "Keep her over the home screen",
+  "source": "Package source", "source_cn": "China", "source_global": "Worldwide",
   "colour_own": "Indigo",
   "colour_cream": "Cream",
   "colour_black_white": "Black and white",

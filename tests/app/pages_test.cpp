@@ -283,6 +283,46 @@ UTest Pages__OverOtherApplicationsSheIsTheSameCard{"Pages.OverOtherApplicationsS
     std::filesystem::remove_all(kept, ignored);
 }};
 
+UTest Pages__APhoneChoosesWherePackagesComeFrom{"Pages.APhoneChoosesWherePackagesComeFrom", tag{"pages"}, [] {
+    if (!std::filesystem::exists("/bin/sh")) return;
+    const auto dir = std::filesystem::temp_directory_path() / std::format("luban-os-source-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    std::filesystem::create_directories(dir);
+    // `--json run -- choose WHERE`: the mainland's is taken, the other refused.
+    std::ofstream(dir / "luban.sh") << "case \"$2\" in\n  run) [ \"$5\" = CN ] || exit 1 ;;\n  events) sleep 5 ;;\n  *) echo '{}' ;;\nesac\n";
+    std::ofstream(dir / "source") << "GLOBAL\n";
+    const auto kept = [&] {
+        std::string value;
+        if (std::ifstream file{dir / "source"}; file) std::getline(file, value);
+        return value;
+    };
+    {
+        Shown shown{kPhone, {.device = {.luban = {"/bin/sh", (dir / "luban.sh").string()}, .phone = true, .package_source = dir / "source", .chooses_package_source = {"run", "--", "choose"}},
+                             .touch = true, .programs = false}};
+        shown.app.shows("sh", "", "$ ");
+        shown.tells(answers::facts(false));
+        expect(fatal(shown.host.click("mui")));
+        shown.host.settle();
+        expect(fatal(shown.host.click("to.settings")));
+        shown.host.settle();
+        const auto at = shown.host.bounds("settings.source.choose");
+        expect(fatal(at.width > 0)) << "where packages come from, in the settings";
+        const auto takes = [&](float along) {
+            const omui::Point there{at.x + at.width * along, at.y + at.height / 2};
+            touches(shown, omui::PointerKind::down, there);
+            touches(shown, omui::PointerKind::up, there);
+            shown.host.settle();
+        };
+        takes(0.25f);
+        expect(shown.host.wait([&] { shown.host.settle(); return kept() == "CN"; })) << kept();
+        expect(shown.app.troubles().empty()) << (shown.app.troubles().empty() ? "" : shown.app.troubles().front());
+        takes(0.75f);
+        expect(shown.host.wait([&] { shown.host.settle(); return !shown.app.troubles().empty(); })) << "what could not be set is said";
+        expect(kept() == "CN") << "and the choice stays as it was: " << kept();
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+}};
+
 UTest Pages__ANewTerminalIsGreeted{"Pages.ANewTerminalIsGreeted", tag{"pages"}, [] {
     Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}, .phone = true}, .touch = true, .programs = false}};
     const std::string said = shown.app.welcome("main");

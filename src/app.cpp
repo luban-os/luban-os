@@ -110,6 +110,7 @@ struct App::State {
     omui::Signal<Value> colouring = omui::signal<Value>(Value(std::string("own")));  // Mui's
     omui::Signal<Value> on_desktop = omui::signal<Value>(Value(true));         // a phone: she stays over the home screen
     omui::Signal<Value> phone = omui::signal<Value>(Value(false));
+    omui::Signal<Value> package_source = omui::signal<Value>(Value(std::string{}));    // where packages come from; none: not ours to say
     float wide = 1180, high = 760;                                            // of the window
     omui::Signal<Value> touch = omui::signal<Value>(Value(false));
     omui::Signal<Value> look = omui::signal<Value>(Value(std::string("system")));
@@ -473,7 +474,7 @@ struct App::State {
         if (to == "home") named = "Luban OS";
         else if (to == "system") named = chosen;
         else if (to == "agents") named = omui::translate("os.agents", Value{});
-        else if (to == "settings") named = omui::translate("os.settings", Value{});
+        else if (to == "settings") reads_package_source(), named = omui::translate("os.settings", Value{});
         else if (to == "grants") named = omui::translate("os.permissions", Value{});
         else if (to == "machine") named = omui::translate("os.machine", Value{});
         else if (to == "question") named = omui::translate("os.permissions", Value{});
@@ -514,6 +515,23 @@ struct App::State {
         if (!runtime) return;
         if (as == "system") runtime->set_theme_by_preference([](bool preferred) { return brand_theme(preferred); });
         else runtime->set_theme(brand_theme(as == "dark"));
+    }
+    // Where packages come from: what the file says, which the first start writes.
+    void reads_package_source() {
+        std::string said;
+        if (std::ifstream file{options.device.package_source}; !options.device.package_source.empty() && file) std::getline(file, said);
+        package_source.set(Value(std::move(said)));
+    }
+    void fetches_from(const std::string& from) {
+        if ((from != "CN" && from != "GLOBAL") || options.device.chooses_package_source.empty() || !client) return reads_package_source();
+        package_source.set(Value(from));
+        auto words = options.device.chooses_package_source;
+        words.push_back(from);
+        client->ask(std::move(words), [this, from](const Answer& answer) {
+            if (answer.ran && answer.status == 0) std::ofstream(options.device.package_source) << from << '\n';
+            else trouble(answer.why.empty() ? std::format("xlings config --mirror {}: exit {}", from, answer.status) : answer.why);
+            reads_package_source();
+        });
     }
     void keeps(std::string_view what, std::string_view value) {
         if (!options.kept) return;
@@ -558,6 +576,7 @@ struct App::State {
             const auto* const on = a.get("on");
             kept_on_desktop(on && on->as_bool());
         });
+        verb("os.package_source", "Choose where packages come from, on a phone: CN or GLOBAL", reversible, {{"from", "string"}}, false, [this](const Value& a) { fetches_from(text_of(a, "from")); });
         verb("os.question", "Show what waits, with every answer there is", reversible, {{"question", "number"}}, false, [this](const Value& a) { asks_about(int_of(a, "question")); });
         verb("os.appearance", "Choose how it looks: system, light or dark", reversible, {{"look", "string"}}, false, [this](const Value& a) {
             appears(text_of(a, "look"));
@@ -615,7 +634,7 @@ struct App::State {
         load.provide = [this](std::string_view wanted) -> std::optional<omui::Signal<Value>> {
             const std::map<std::string_view, omui::Signal<Value>> given{{"page", page}, {"title", title}, {"inner", inner}, {"card_size", card_size}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
                                                                         {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}, {"panel_width", panel_width},
-                                                                        {"on_desktop", on_desktop}, {"phone", phone},
+                                                                        {"on_desktop", on_desktop}, {"phone", phone}, {"package_source", package_source},
                                                                         {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};

@@ -18,6 +18,10 @@ struct Device {
     // project it is given, and one that holds luban's own files is refused with a notice. None: the home.
     std::filesystem::path                                             work;
     bool                                                              phone { false };
+    // Where packages come from, on a machine this application sets up: the file that keeps the choice, and the words of
+    // luban that make it, `CN` or `GLOBAL` after them. None: it is the machine's own affair.
+    std::filesystem::path                                             package_source;
+    std::vector<std::string>                                          chooses_package_source;
 };
 
 [[nodiscard]] Device this_device();
