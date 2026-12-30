@@ -1,6 +1,6 @@
 // welcome: the first page, where there is no system yet (and the sheet's page for another one): which edition of Luban
 // to make. The one choice; what luban does and asks after it is read in the terminal it opens.
-import { button, column, given, icon, row, run, scrollView, text, toolButton, tr, view, when } from "openmui";
+import { button, column, given, icon, row, run, text, toolButton, tr, view, when } from "openmui";
 
 const luban = given("luban", {});
 
@@ -19,8 +19,7 @@ const edition = (name: string, what: string, recommended: boolean = false) => to
   ])],
 );
 
-export default view("welcome", scrollView({ id: "welcome", width: "100%", height: "100%" }, [
-  column({ id: "welcome.all", width: "100%", align: "center", gap: 8, padding: 20 }, [
+export default view("welcome", column({ id: "welcome.all", width: "100%", align: "center", gap: 8, padding: 12 }, [
     column({ id: "welcome.list", width: "100%", maxWidth: 460, gap: 8 }, [
       text({ id: "welcome.title", text: tr("os.welcome"), style: "title" }),
       text({ id: "welcome.why", text: tr("os.welcome_why"), style: "caption", color: "text_muted" }),
@@ -35,5 +34,4 @@ export default view("welcome", scrollView({ id: "welcome", width: "100%", height
       edition("agent-workspace", "os.edition_agent"),
       when(luban.machine, button({ id: "welcome.machine", text: tr("os.this_machine"), variant: "ghost", onActivated: run("os.tab.new", { system: "" }) })),
     ]),
-  ]),
 ]));

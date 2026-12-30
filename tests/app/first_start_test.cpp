@@ -1,5 +1,5 @@
-// The first start: with no system yet, the editions are offered; choosing one makes it and goes into it, in one
-// terminal; and the next start goes straight into it. A luban of the test's own stands for the real one.
+// The first start: with no system yet, a `core` system is made and gone into without asking, in one terminal; the next
+// start, and another package, go into the system there was.
 import std;
 import mcpplibs.mtest;
 import omui;
@@ -39,17 +39,15 @@ struct Running {
 
 }  // namespace
 
-UTest FirstStart__AnEditionIsChosenAndGoneInto{"FirstStart.AnEditionIsChosenAndGoneInto", tag{"terminal"}, [] {
+UTest FirstStart__ACoreSystemIsMadeAndGoneInto{"FirstStart.ACoreSystemIsMadeAndGoneInto", tag{"terminal"}, [] {
     if (!std::filesystem::exists("/bin/sh")) return;
     const auto dir = std::filesystem::temp_directory_path() / std::format("luban-os-first-{}", std::chrono::steady_clock::now().time_since_epoch().count());
     std::filesystem::create_directories(dir);
     std::ofstream(dir / "luban.sh") << kLuban;
     {
         Running first{dir / "luban.sh", dir / "kept"};
-        expect(fatal(first.host.wait([&] { first.host.settle(); return first.host.bounds("edition.core").width > 0; }))) << "the editions are offered";
-        expect(first.app.terminals() == 0u);
-        expect(fatal(first.host.click("edition.core")));
-        expect(fatal(first.host.wait([&] { return first.app.screen().contains("inside main (core)"); }))) << first.app.screen();
+        expect(fatal(first.host.wait([&] { first.host.settle(); return first.app.screen().contains("inside main (core)"); }))) << first.app.screen();
+        expect(first.host.bounds("edition.core").width == 0.0f) << "nothing is asked";
         expect(first.app.terminals() == 1u);
     }
     {

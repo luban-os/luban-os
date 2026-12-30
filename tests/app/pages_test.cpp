@@ -75,7 +75,27 @@ UTest Pages__EveryPageReadsAndShowsWideAndNarrow{"Pages.EveryPageReadsAndShowsWi
     }
 }};
 
-UTest Pages__TheAvatarOpensTheSheetAndEscapeClosesIt{"Pages.TheAvatarOpensTheSheetAndEscapeClosesIt", tag{"pages"}, [] {
+UTest Pages__ACardIsInTheMiddleAndALongPageTakesTheWindow{"Pages.ACardIsInTheMiddleAndALongPageTakesTheWindow", tag{"pages"}, [] {
+    Shown shown{kWide};
+    shown.tells(answers::facts(true), "dev");
+    shown.goes("home");
+    const auto card = shown.host.bounds("card");
+    expect(card.width < 500 && std::abs(card.center().x - kWide.width / 2) < 2 && std::abs(card.center().y - kWide.height / 2) < 30)
+        << std::format("{},{} {}x{}", card.x, card.y, card.width, card.height);
+    // Further in, the same surface: nothing closes on the way, and back comes to where it was.
+    expect(fatal(shown.host.click("home.settings")));
+    shown.host.settle();
+    expect(shown.sees("settings.all"));
+    expect(fatal(shown.host.click("settings.grants")));
+    shown.host.settle();
+    expect(shown.sees("grants.all") && shown.host.bounds("card").width > kWide.width - 40) << shown.host.bounds("card").width;
+    expect(fatal(shown.host.click("card.back")));
+    shown.host.settle();
+    expect(shown.sees("settings.all") && shown.host.bounds("card").width < 500);
+    expect(shown.app.troubles().empty()) << (shown.app.troubles().empty() ? "" : shown.app.troubles().front());
+}};
+
+UTest Pages__TheAvatarOpensACardAndEscapeClosesIt{"Pages.TheAvatarOpensACardAndEscapeClosesIt", tag{"pages"}, [] {
     Shown shown{kWide};
     shown.tells(answers::facts(true));
     expect(shown.host.click("top.avatar"));
@@ -183,6 +203,35 @@ UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBa
     expect(!shown.sees("new.shell")) << "an answer closes it";
 }};
 
+UTest Pages__AHeldMuiOpensHerOwnSettings{"Pages.AHeldMuiOpensHerOwnSettings", tag{"pages"}, [] {
+    const auto kept = std::filesystem::temp_directory_path() / std::format("luban-os-mui-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    {
+        Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}, .phone = true}, .touch = true, .programs = false, .kept = kept}};
+        shown.app.shows("sh", "", "$ ");
+        shown.tells(answers::facts(false));
+        const auto at = shown.host.bounds("mui");
+        const omui::Point middle{at.x + at.width / 2, at.y + at.height / 2};
+        touches(shown, omui::PointerKind::down, middle);
+        shown.host.advance(omui::seconds(Floating::kHold + 0.1));
+        touches(shown, omui::PointerKind::up, middle);
+        shown.host.settle();
+        expect(shown.sees("colour.ginger") && shown.sees("float.desktop")) << "her settings";
+        expect(!shown.sees("new.shell")) << "not the menu";
+        expect(fatal(shown.host.click("colour.ginger")));
+        expect(fatal(shown.host.click("float.desktop")));
+        shown.host.settle();
+    }
+    const auto says = [&](std::string_view what) {
+        std::string value;
+        if (std::ifstream file{kept / what}; file) std::getline(file, value);
+        return value;
+    };
+    expect(says("colouring") == "ginger") << says("colouring");
+    expect(says("floating-desktop") == "off") << "on where nothing was said; the press turned it off";
+    std::error_code ignored;
+    std::filesystem::remove_all(kept, ignored);
+}};
+
 UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
     const char* const at = std::getenv("LUBAN_PICTURES");
     if (!at || !*at) return;
@@ -211,8 +260,20 @@ UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
                 save("panel");
                 (void)shown.host.click("mui");
                 shown.host.settle();
+                const auto at = shown.host.bounds("mui");
+                const omui::Point middle{at.x + at.width / 2, at.y + at.height / 2};
+                touches(shown, omui::PointerKind::down, middle);
+                shown.host.advance(omui::seconds(Floating::kHold / 2));
+                (void)shown.host.save_png(dir / std::format("{}-holding-{}.png", name, dark ? "dark" : "light"));
+                shown.host.advance(omui::seconds(Floating::kHold));
+                touches(shown, omui::PointerKind::up, middle);
+                save("float");
+                (void)shown.host.click("mui");
+                shown.host.settle();
             }
             shown.tells(answers::facts(false), "dev");
+            shown.goes("grants");
+            save("grants");
             shown.goes("home");
             save("home");
             shown.goes("system");

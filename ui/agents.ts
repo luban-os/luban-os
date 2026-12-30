@@ -1,9 +1,9 @@
 // agents: the agents that have a name here, and what runs for them.
-import { button, column, each, given, icon, model, row, run, scrollView, select, text, tr, view, when } from "openmui";
+import { button, column, each, given, icon, model, row, run, select, text, tr, view, when } from "openmui";
 
 const luban = given("luban", {});
 
-export default view("agents", scrollView({ id: "agents", width: "100%", height: "100%" }, [column({ id: "agents.all", width: "100%", gap: 6, padding: 12 }, [
+export default view("agents", column({ id: "agents.all", width: "100%", gap: 6, padding: 12 }, [
   when(luban.agents.eq(0), text({ id: "agents.none", text: tr("os.no_agents"), style: "caption", color: "text_muted" })),
   each(model("agents"), (one) => row({ width: "100%", gap: 12, align: "center", padding: 10, radius: 10, background: "surface_variant" }, [
     icon({ id: "agent.icon", name: "person", size: 18, color: "text_muted" }),
@@ -14,4 +14,4 @@ export default view("agents", scrollView({ id: "agents", width: "100%", height: 
     ]),
     when(one.run.gt(0), button({ id: "agent.stop", text: tr("os.stop"), variant: "ghost", onActivated: run("os.run.stop", { run: one.run }) })),
   ])),
-])]));
+]));

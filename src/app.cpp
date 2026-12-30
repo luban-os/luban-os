@@ -18,7 +18,8 @@ using omui::Value;
 
 const omui::Dim      kWhole{mlibs::layout::Length::percent(100)};
 constexpr float      kNarrowBelow = 720.0f;
-constexpr float      kSheet = 360.0f;
+constexpr float      kCard = 440.0f;    // how wide a card is where there is room
+constexpr std::string_view kEdition = "core";  // what the first start makes, without asking
 constexpr float      kKeys = 104.0f;  // the two rows of keys, which the floating Mui stays above
 constexpr auto       kGladFor = omui::seconds(1.5);
 
@@ -88,10 +89,15 @@ struct App::State {
     std::vector<std::string>    troubles;
     std::map<std::string, std::unique_ptr<omui::viewdoc::View>> views;
 
-    omui::Signal<Value> sheet = omui::signal<Value>(Value(std::string{}));    // the page of the sheet; none: closed
+    omui::Signal<Value> page = omui::signal<Value>(Value(std::string{}));     // the page of the card; none: closed
     omui::Signal<Value> title = omui::signal<Value>(Value(std::string{}));
+    omui::Signal<Value> inner = omui::signal<Value>(Value(false));            // it has the way back
+    omui::Signal<Value> card_size = omui::signal<Value>(Value{}.set("width", static_cast<double>(kCard)).set("height", std::string("auto")).set("content", 560.0));
     omui::Signal<Value> narrow = omui::signal<Value>(Value(false));
-    omui::Signal<Value> sheet_width = omui::signal<Value>(Value(static_cast<double>(kSheet)));
+    omui::Signal<Value> colouring = omui::signal<Value>(Value(std::string("own")));  // Mui's
+    omui::Signal<Value> on_desktop = omui::signal<Value>(Value(true));         // a phone: she stays over the home screen
+    omui::Signal<Value> phone = omui::signal<Value>(Value(false));
+    float wide = 1180, high = 760;                                            // of the window
     omui::Signal<Value> touch = omui::signal<Value>(Value(false));
     omui::Signal<Value> look = omui::signal<Value>(Value(std::string("system")));
     omui::Signal<Value> face = omui::signal<Value>(Value(std::string("resting")));
@@ -107,6 +113,7 @@ struct App::State {
     omui::Signal<bool> selected = omui::signal<bool>(false);             // something is chosen in the terminal
     std::int64_t to_focus = 0;                                            // the terminal to be written to once shown
     bool        settled = false;    // the first terminal is where it belongs, or the person chose
+    bool        tried = false;      // the first system was asked for
     std::string making;             // a system being made, to be entered once it is there
     std::string refused;            // why luban did not say which systems there are
     std::string last_system;        // entered last (kept)
@@ -159,7 +166,7 @@ struct App::State {
         }
         front = to_focus = one->id;
         open.push_back(std::move(one));
-        sheet.set(Value(std::string{}));
+        page.set(Value(std::string{}));
         turned.set(turned.peek() + 1);
         shows_tabs();
     }
@@ -292,18 +299,25 @@ struct App::State {
     [[nodiscard]] std::string preferred(const std::vector<std::string>& names) const {
         return std::ranges::contains(names, last_system) ? last_system : names.front();
     }
-    // Once luban has said which systems there are: the first terminal is in one — the one entered last, else the first —;
-    // none: the welcome page asks which to make. A system asked for is entered once it is there.
+    // Once luban has said which systems there are: the first terminal is in one — the one entered last, else the first.
+    // Where there has never been one, a `core` system is made and gone into: nothing is asked. A system asked for is
+    // entered once it is there.
     void settles(const std::vector<std::string>& names) {
         if (!options.programs) return;
         if (!making.empty()) {
             if (std::ranges::contains(names, making)) enters(std::exchange(making, {}));
             return;
         }
-        if (settled || names.empty()) return;
+        if (names.empty()) {
+            if (first_time()) creates(std::string(kEdition));
+            return;
+        }
+        if (settled) return;
         settled = true;
         if (open.empty()) enters(preferred(names));
     }
+    // No system was ever entered here, none has been asked for, and nothing is open.
+    [[nodiscard]] bool first_time() const { return !tried && !settled && last_system.empty() && open.empty(); }
     void enters(std::string system) {
         keeps("system", system);
         last_system = system;
@@ -316,7 +330,7 @@ struct App::State {
         for (int i = 2; std::ranges::any_of(runtime->model("systems").rows(), [&](const Row& row) { return text_of(row.fields, "name") == name; }); ++i)
             name = std::format("main{}", i);
         const auto words = luban_words({"new", name, "--edition", edition});
-        settled = true;
+        settled = tried = true;
         go("");
         if (options.device.sh.empty()) {
             making = name;
@@ -396,7 +410,20 @@ struct App::State {
             reads_changes();
         });
     }
-    // The sheet's page; none closes it.
+    // The pages that take the whole window: what is read at length, or decided with care.
+    [[nodiscard]] static bool whole(std::string_view page_of) { return page_of == "system" || page_of == "grants" || page_of == "machine"; }
+    // The card for the page it shows: in the middle and as tall as what it says, or the whole window.
+    void sizes_card() {
+        const auto shown = std::string(page.peek().as_string());
+        const bool all = whole(shown);
+        Value size;
+        size.set("width", static_cast<double>(all ? wide - 12 : std::min(kCard, wide - 24)));
+        if (all) size.set("height", static_cast<double>(high - 12));
+        else size.set("height", std::string("auto"));
+        size.set("content", static_cast<double>(all ? high : std::max(200.0f, high - 160)));
+        card_size.set(std::move(size));
+    }
+    // The card's page; none closes it.
     void go(std::string_view to) {
         closes_panel();
         std::string named;
@@ -409,11 +436,13 @@ struct App::State {
         else if (to == "question") named = omui::translate("os.permissions", Value{});
         else if (to == "welcome") named = omui::translate("os.new_system", Value{});
         title.set(Value(std::move(named)));
-        sheet.set(Value(std::string(to)));
+        inner.set(Value(!to.empty() && to != "home" && to != "question" && to != "welcome"));
+        page.set(Value(std::string(to)));
+        sizes_card();
         if (!to.empty()) reads_changes();
     }
     void back() {
-        const auto now = std::string(sheet.peek().as_string());
+        const auto now = std::string(page.peek().as_string());
         go(now == "grants" || now == "machine" ? "settings" : now == "system" || now == "agents" || now == "settings" ? "home" : "");
     }
     void asks_about(std::int64_t number) {
@@ -426,7 +455,7 @@ struct App::State {
     void answers(std::int64_t number, std::string_view answer) {
         closes_panel();
         does(answer_words(number, answer));
-        if (sheet.peek().as_string() == "question") go("");
+        if (page.peek().as_string() == "question") go("");
         if (answer == "deny" || !runtime) return;
         glad = true;
         looks_like();
@@ -477,8 +506,14 @@ struct App::State {
             if (const auto added = runtime->verbs().add(std::move(what), [does_it = std::move(does_it)](const Value& given) -> omui::VerbResult { return does_it(given), Value{}; }); !added) trouble(added.error().text());
         };
         using enum omui::Effect;
-        verb("os.sheet", "Show a page of the sheet (home, system, agents, settings, grants, machine, question); none closes it", reversible, {{"to", "string"}}, false, [this](const Value& a) { go(text_of(a, "to")); });
-        verb("os.back", "Go one page back in the sheet", reversible, {}, false, [this](const Value&) { back(); });
+        verb("os.page", "Show a page of the card (home, system, agents, settings, grants, machine, question); none closes it", reversible, {{"to", "string"}}, false, [this](const Value& a) { go(text_of(a, "to")); });
+        verb("os.back", "Go one page back in the card", reversible, {}, false, [this](const Value&) { back(); });
+        verb("os.colouring", "Choose how Mui is coloured", reversible, {{"name", "string"}}, false, [this](const Value& a) { coloured(text_of(a, "name")); });
+        verb("os.desktop", "Keep the floating Mui over the home screen while the application is behind (a phone)", reversible, {{"on", "bool"}}, false, [this](const Value& a) {
+            const auto* const on = a.get("on");
+            on_desktop.set(Value(on && on->as_bool()));
+            keeps("floating-desktop", on_desktop.peek().as_bool() ? "on" : "off");
+        });
         verb("os.question", "Show what waits, with every answer there is", reversible, {{"question", "number"}}, false, [this](const Value& a) { asks_about(int_of(a, "question")); });
         verb("os.appearance", "Choose how it looks: system, light or dark", reversible, {{"look", "string"}}, false, [this](const Value& a) {
             appears(text_of(a, "look"));
@@ -534,8 +569,9 @@ struct App::State {
         omui::viewdoc::LoadOptions load;
         load.file = "ui/" + file;
         load.provide = [this](std::string_view wanted) -> std::optional<omui::Signal<Value>> {
-            const std::map<std::string_view, omui::Signal<Value>> given{{"sheet", sheet}, {"title", title}, {"sheet_width", sheet_width}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
+            const std::map<std::string_view, omui::Signal<Value>> given{{"page", page}, {"title", title}, {"inner", inner}, {"card_size", card_size}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
                                                                         {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}, {"panel_width", panel_width},
+                                                                        {"on_desktop", on_desktop}, {"phone", phone},
                                                                         {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};
@@ -549,10 +585,37 @@ struct App::State {
         kept = std::make_unique<omui::viewdoc::View>(std::move(*loaded));
         if (name == "home") kept->slot("avatar", pictured(64));
         if (name == "bar") kept->slot("avatar", headed(24));
+        if (name == "settings" || name == "float") kept->slot("colours", swatches());
         return kept.get();
     }
     Element headed(float size) {
-        return omui::dynamic([this, size]() -> std::vector<Element> { return {avatar_head(size, face_of(face.get().as_string()), dark.get().as_bool())}; });
+        return omui::dynamic([this, size]() -> std::vector<Element> {
+            return {avatar_head(size, face_of(face.get().as_string()), dark.get().as_bool(), colouring.get().as_string())};
+        });
+    }
+    void coloured(std::string name) {
+        if (!std::ranges::contains(colourings(), std::string_view(name))) return;
+        keeps("colouring", name);
+        colouring.set(Value(std::move(name)));
+    }
+    // Mui in each colouring, the chosen one marked: a press takes it.
+    Element swatches() {
+        return omui::dynamic([this]() -> std::vector<Element> {
+            const auto taken = std::string(colouring.get().as_string());
+            const bool night = dark.get().as_bool();
+            std::vector<Element> all;
+            for (const auto name : colourings()) {
+                omui::ToolButtonOptions with;
+                with.id = std::format("colour.{}", name);
+                with.label = omui::translate(std::format("os.colour_{}", name), Value{});
+                with.width = 36.0f;
+                with.height = 36.0f;
+                with.selected = taken == name;
+                with.on_activated = [this, name] { coloured(std::string(name)); };
+                all.push_back(omui::tool_button(std::move(with), {avatar_head(32, Face::resting, night, name)}));
+            }
+            return {omui::row({.id = "colours", .gap = 2, .wrap = "wrap"}, std::move(all))};
+        });
     }
     void closes_panel() {
         if (floating) floating->close();
@@ -571,7 +634,9 @@ struct App::State {
     }
     // The avatar at a size, another when what there is to say or the appearance is.
     Element pictured(float size) {
-        return omui::dynamic([this, size]() -> std::vector<Element> { return {avatar(size, face_of(face.get().as_string()), dark.get().as_bool())}; });
+        return omui::dynamic([this, size]() -> std::vector<Element> {
+            return {avatar(size, face_of(face.get().as_string()), dark.get().as_bool(), colouring.get().as_string())};
+        });
     }
     std::vector<Element> one(std::string_view name) {
         auto* const loaded = view(name);
@@ -586,7 +651,8 @@ struct App::State {
                 // No system to be in yet: which to make is asked. (What luban has not said is not asked about.)
                 const bool none = about.get("systems")->as_int() == 0;
                 const bool silent = !about.get("refused")->as_string().empty();
-                if (!usable() || silent || (about.get("known")->as_bool() && none)) return one("welcome");
+                if (!usable() || silent || (about.get("known")->as_bool() && none))
+                    return {omui::scroll({.id = "screen.welcome", .width = kWhole, .height = kWhole}, one("welcome"))};
                 if (!about.get("known")->as_bool()) return {};
                 return {omui::column({.id = "screen.none", .width = kWhole, .height = kWhole, .justify = "center", .align = "center"},
                                      {omui::button({.id = "screen.new", .text = omui::translate("os.new_terminal", Value{}), .variant = omui::ButtonVariant::primary,
@@ -646,16 +712,16 @@ struct App::State {
     }
     Element root() {
         auto* const shell = view("shell");
-        auto* const sheet_view = view("sheet");
-        if (!shell || !sheet_view) return omui::text({.id = "broken", .text = troubles.empty() ? std::string("the interface does not read") : troubles.front()});
+        auto* const card = view("card");
+        if (!shell || !card) return omui::text({.id = "broken", .text = troubles.empty() ? std::string("the interface does not read") : troubles.front()});
         shell->slot("screen", omui::column({.id = "terminal", .width = kWhole, .min_height = 0.0f, .padding = omui::Edges(8), .grow = 1.0f}, {screen()}));
         // The keys a phone lacks, under a terminal (none: nothing to type into).
         shell->slot("keys", omui::dynamic([this] {
             (void)turned.get();
             return touch.get().as_bool() && in_front() ? one("keys") : std::vector<Element>{};
         }));
-        sheet_view->slot("page", omui::dynamic([this]() -> std::vector<Element> {
-            const auto shown = std::string(sheet.get().as_string());
+        card->slot("page", omui::dynamic([this]() -> std::vector<Element> {
+            const auto shown = std::string(page.get().as_string());
             return shown.empty() ? std::vector<Element>{} : one(shown);
         }));
         Element measure;
@@ -666,7 +732,8 @@ struct App::State {
                            if (const auto* const width = said.get("width")) {
                                const auto now = width->as_double();
                                narrow.set(Value(now < kNarrowBelow));
-                               sheet_width.set(Value(now < kNarrowBelow ? std::min<double>(kSheet, now - 40) : static_cast<double>(kSheet)));
+                               wide = static_cast<float>(now), high = static_cast<float>(said.get("height")->as_double());
+                               sizes_card();
                                panel_width.set(Value(std::min<double>(340, now - 40)));
                                if (floating)
                                    floating->room({static_cast<float>(said.get("x")->as_double()), static_cast<float>(said.get("y")->as_double()),
@@ -680,17 +747,23 @@ struct App::State {
         std::vector<Element> parts{shell->element(), std::move(measure)};
         if (floating) {
             auto* const panel = view("panel");
-            if (panel) std::ranges::move(floating->elements(floating_face(), panel->element()), std::back_inserter(parts));
+            auto* const settings = view("float");
+            if (panel && settings)
+                std::ranges::move(floating->elements(floating_face(), [panel] { return panel->element(); }, [settings] { return settings->element(); }),
+                                  std::back_inserter(parts));
         }
-        parts.push_back(sheet_view->element());
+        parts.push_back(card->element());
         return omui::stack({.id = "app", .min_width = 0.0f, .min_height = 0.0f, .align_self = "stretch", .grow = 1.0f}, std::move(parts));
     }
     void starts(omui::Runtime& on) {
         runtime = &on;
         touch.set(Value(options.touch));
+        phone.set(Value(options.device.phone));
         if (options.touch)
-            floating = std::make_unique<Floating>(posts(), [this] { return runtime->drawn_bounds(runtime->find("main/mui")); });
+            floating = std::make_unique<Floating>(on, [this] { return runtime->drawn_bounds(runtime->find("main/mui")); });
         appears(read_kept("look"));
+        if (const auto kept = read_kept("colouring"); !kept.empty()) coloured(kept);
+        on_desktop.set(Value(read_kept("floating-desktop") != "off"));
         last_system = read_kept("system");
         for (const auto name : {"tabs", "systems", "other_systems", "runs", "generations", "agents", "questions", "grants", "abilities"}) (void)on.model(name);
         verbs();
@@ -698,8 +771,12 @@ struct App::State {
         begin();
         // There was a system, and something is to be done again before luban can be run (another package): that is
         // done in a terminal, which goes into the system — not a question of which to make.
-        if (!usable() && !last_system.empty() && !options.device.luban.empty() && !options.device.sh.empty())
-            prepares_then(last_system, "exec " + joined(luban_words({"enter", last_system})));
+        // A first start where something is to be done before luban runs: the same terminal does it, and makes the
+        // system — nothing is asked.
+        if (options.programs && !usable() && !options.device.luban.empty() && !options.device.sh.empty()) {
+            if (!last_system.empty()) prepares_then(last_system, "exec " + joined(luban_words({"enter", last_system})));
+            else creates(std::string(kEdition));
+        }
         shows_tabs();
     }
     void ends() {

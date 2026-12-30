@@ -15,10 +15,13 @@ enum class Face { resting, looking, glad, asleep };
 // The squares of one letter of the picture as SVG path data, in cells: a run of a row is one rectangle.
 [[nodiscard]] std::string avatar_squares(Face face, char letter);
 
-// The picture in a circle of `size` points; `dark` takes the night colours.
-[[nodiscard]] omui::Element avatar(float size, Face face, bool dark);
+// The colourings Mui may be shown in, the brand figure's: `own` first, which follows the appearance.
+[[nodiscard]] std::span<const std::string_view> colourings() noexcept;
+
+// The picture in a circle of `size` points; `dark` takes the night colours of `own`.
+[[nodiscard]] omui::Element avatar(float size, Face face, bool dark, std::string_view colouring = "own");
 // The head alone, without the circle: the title bar's.
-[[nodiscard]] omui::Element avatar_head(float size, Face face, bool dark);
+[[nodiscard]] omui::Element avatar_head(float size, Face face, bool dark, std::string_view colouring = "own");
 
 // The same as a standalone SVG of 100 × 100: the icon of the packages.
 [[nodiscard]] std::string avatar_svg(Face face = Face::resting);

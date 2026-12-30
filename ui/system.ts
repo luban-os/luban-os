@@ -1,11 +1,11 @@
 // system: one Linux system — open a terminal in it, what runs in it, the versions it was; removing it at the foot.
-import { button, column, each, given, icon, model, row, run, scrollView, select, separator, text, tr, view, when } from "openmui";
+import { button, column, each, given, icon, model, row, run, select, separator, text, tr, view, when } from "openmui";
 
 const chosen = given("chosen", {});
 
 const section = (id: string, title: string) => text({ id, text: tr(title), style: "caption", color: "text_muted", paddingTop: 10 });
 
-export default view("system", scrollView({ id: "system", width: "100%", height: "100%" }, [column({ id: "system.all", width: "100%", gap: 8, padding: 12 }, [
+export default view("system", column({ id: "system.all", width: "100%", gap: 8, padding: 12 }, [
   text({ id: "system.edition", text: chosen.about, style: "caption", color: "text_muted" }),
   button({ id: "system.enter", text: tr("os.enter"), variant: "primary", width: "100%", onActivated: run("os.tab.new", { system: chosen.name }) }),
   section("system.running", "os.running"),
@@ -29,4 +29,4 @@ export default view("system", scrollView({ id: "system", width: "100%", height: 
   separator({ id: "system.line", margin: 8 }),
   text({ id: "system.remove.why", text: tr("os.remove_why"), style: "caption", color: "text_muted" }),
   button({ id: "system.remove", text: tr("os.remove"), variant: "danger", width: "100%", onActivated: run("os.system.remove", { name: chosen.name }) }),
-])]));
+]));

@@ -10,7 +10,7 @@ const adding = signal(false, "adding");
 const side = select(touch, 40, 30);
 
 const status = (id: string, label: string, glyph: string, words: unknown, to: string) => toolButton(
-  { id: `status.${id}`, label: tr(label), height: 28, width: "auto", onActivated: run("os.sheet", { to }) },
+  { id: `status.${id}`, label: tr(label), height: 28, width: "auto", onActivated: run("os.page", { to }) },
   [row({ id: `status.${id}.face`, gap: 5, align: "center", paddingX: 7 }, [
     icon({ id: `status.${id}.icon`, name: glyph, size: 15, color: "text_muted" }),
     when(words !== null, text({ id: `status.${id}.words`, text: words ?? "", style: "caption", color: "text_muted", wrap: false })),
@@ -25,7 +25,7 @@ const answer = (word: string, label: string, ground: string, ink: string) => too
 );
 
 export default view("bar", row({ id: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
-  toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, onActivated: run("os.sheet", { to: "home" }) }, [slot("avatar")]),
+  toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, onActivated: run("os.page", { to: "home" }) }, [slot("avatar")]),
   scrollView({ id: "tabs", shrink: 1, minWidth: 0, height: 32, horizontal: true, vertical: false }, [
     row({ id: "tabs.row", gap: 2, height: 32, align: "center" }, [
       each(model("tabs"), (one) => row({ height: 28, align: "center", gap: 2, paddingRight: 3, radius: 8, background: select(one.active, "background", "transparent") }, [

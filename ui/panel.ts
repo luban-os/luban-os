@@ -17,7 +17,7 @@ const terminal = (one: Row) => row({ width: "100%", height: 40, align: "center",
 ]);
 
 const place = (id: string, glyph: string, title: string, to: string) => toolButton(
-  { id: `to.${id}`, label: tr(title), height: 56, width: 40, grow: 1, focusable: false, onActivated: run("os.sheet", { to }) },
+  { id: `to.${id}`, label: tr(title), height: 56, width: 40, grow: 1, focusable: false, onActivated: run("os.page", { to }) },
   [column({ id: `to.${id}.face`, width: "100%", align: "center", justify: "center", gap: 4 }, [
     icon({ id: `to.${id}.icon`, name: glyph, size: 18, color: "text_muted" }),
     text({ id: `to.${id}.words`, text: tr(title), style: "caption", color: "text_muted", wrap: false }),
