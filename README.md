@@ -16,8 +16,9 @@ mcpp test               # without a screen
 
 Without a window, for a picture: `mcpp run -- --headless --png out.png --size 1180x760 [--dark]`.
 
-Android (10 and later): `mcpp pack --target x86_64-linux-android --pkg-format apk`. For a package that carries
-`luban`, make its parts with `tools/android-payload.sh` and set `LUBAN_ANDROID_PAYLOAD` to them.
+Android (10 and later): `mcpp pack --target aarch64-linux-android --pkg-format apk` (`x86_64` for an emulator). For a
+package that carries `luban`, make its parts for that ABI with `tools/android-payload.sh` and set
+`LUBAN_ANDROID_PAYLOAD` to them.
 
 ## Layout
 
