@@ -186,6 +186,14 @@ void Terminal::type(std::string_view bytes) {
     if (!bytes.empty() && state_->session) (void)state_->session->type(std::as_bytes(std::span(bytes)));
 }
 
+void Terminal::note(std::string_view line) {
+    {
+        const std::scoped_lock guard{state_->guard};
+        state_->written += std::format("\r\n\x1b[0;2m{}\x1b[0m\r\n", line);
+    }
+    state_->take();
+}
+
 std::string bytes_of_key(std::string_view name, bool shift, bool ctrl, bool alt, bool application_cursor) {
     std::string key(name);
     if (key.size() == 1 && !shift) key[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(key[0])));

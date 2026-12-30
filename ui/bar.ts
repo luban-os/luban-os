@@ -44,7 +44,7 @@ export default view("bar", row({ id: "bar", width: "100%", height: "100%", align
   menu({ id: "new", open: adding, onClosed: set(adding, false) }, [
     menuItem({ id: "new.shell", text: tr("os.new_terminal"), disabled: luban.home.eq(""), onActivated: run("os.tab.new", { system: luban.home }) }),
     when(luban.machine, menuItem({ id: "new.here", text: tr("os.this_machine"), onActivated: run("os.tab.new", { system: "" }) })),
-    each(model("systems"), (system) => menuItem({ text: tr("os.open_in", { name: system.name }), onActivated: run("os.tab.new", { system: system.name }) })),
+    each(model("other_systems"), (system) => menuItem({ text: tr("os.open_in", { name: system.name }), onActivated: run("os.tab.new", { system: system.name }) })),
     menuItem({ id: "new.system", text: tr("os.new_system"), onActivated: run("os.system.new") }),
   ]),
   box({ id: "bar.room", grow: 1, minWidth: 8 }),

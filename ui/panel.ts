@@ -50,7 +50,7 @@ export default view("panel", column({ id: "panel", width, gap: 2, padding: 4 }, 
       text({ id: "new.here.words", text: tr("os.this_machine"), style: "label" }),
     ]),
   ])),
-  each(model("systems"), (system) => toolButton({ label: system.name, width: "100%", height: 40, justify: "start", focusable: false, onActivated: run("os.tab.new", { system: system.name }) }, [
+  each(model("other_systems"), (system) => toolButton({ label: system.name, width: "100%", height: 40, justify: "start", focusable: false, onActivated: run("os.tab.new", { system: system.name }) }, [
     row({ id: "new.face", gap: 9, align: "center", paddingX: 10 }, [
       icon({ id: "new.icon", name: "box", size: 14, color: "text_muted" }),
       text({ id: "new.words", text: tr("os.open_in", { name: system.name }), style: "label" }),

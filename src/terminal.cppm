@@ -42,6 +42,8 @@ public:
     void key(std::string_view name, bool shift, bool ctrl, bool alt);
     void paste(std::string_view text);
     void recolour(const Palette& palette);
+    // A line of the application's own on the screen, after what the program wrote; no program is given it.
+    void note(std::string_view line);
 
     [[nodiscard]] std::string title() const;
     [[nodiscard]] std::optional<openhal::terminal::Status> ended() const;

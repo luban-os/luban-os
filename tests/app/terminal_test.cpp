@@ -1,6 +1,8 @@
 // A terminal is a real one: the program's output is on the screen, and what a person types reaches it.
 import std;
 import mcpplibs.mtest;
+import mlibs.i18n;
+import mlibs.i18n.cldr;
 import omui;
 import omui.host.headless;
 import luban.os;
@@ -26,5 +28,29 @@ UTest Terminal__WhatIsTypedReachesTheProgram{"Terminal.WhatIsTypedReachesTheProg
     host.type("luban");
     host.key(omui::Key::enter);
     expect(host.wait([&] { return app.screen().contains("got luban"); })) << app.screen();
+    spec.teardown(host.runtime());
+}};
+
+// A program that did not end well keeps its tab, and the screen says how it ended: a phone's person is told when the
+// system ends what an application runs.
+UTest Terminal__HowAProgramEndedIsSaid{"Terminal.HowAProgramEndedIsSaid", tag{"terminal"}, [] {
+    if (!std::filesystem::exists("/bin/sh")) return;
+    App            app{{.device = {.shell = {"/bin/sh", "-c", "printf 'at work\\n'; exit 137"}, .phone = true}}};
+    auto           spec = app.spec();
+    omui::Headless host{{.size = {420, 800}}};
+    spec.components();
+    // The words, so that the lines said are read as a person reads them.
+    omui::languages().edit([](mlibs::i18n::Library& library) { mlibs::i18n::cldr::add_to(library); });
+    for (const auto& [name, text] : spec.catalogs)
+        if (name == "en") (void)omui::languages().add_messages(*mlibs::i18n::Locale::parse("en"), text, name);
+    omui::languages().request({*mlibs::i18n::Locale::parse("en")});
+    spec.setup(host.runtime());
+    host.mount("main", spec.view());
+    host.settle();
+    expect(fatal(host.click("welcome.machine")));
+    expect(fatal(host.wait([&] { return app.screen().contains("status 137"); }))) << app.screen();
+    expect(app.screen().contains("at work")) << app.screen();
+    expect(app.screen().contains("Android")) << app.screen();
+    expect(app.terminals() == 1u);
     spec.teardown(host.runtime());
 }};

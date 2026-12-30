@@ -73,6 +73,7 @@ struct App::State {
         std::string                       called;    // until its program says its title
         std::unique_ptr<Terminal>         terminal;
         std::shared_ptr<omui::cells::Lines> shown;   // of a picture's: given, not a program's
+        bool                              told { false };    // how its program ended is written on its screen
         omui::Signal<std::int64_t>        changes = omui::signal<std::int64_t>(0);
     };
 
@@ -166,10 +167,19 @@ struct App::State {
         const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
         if (found == open.end()) return;
         auto& one = **found;
-        // A program that ended well takes its tab with it; one that did not stays, so that what it said is read.
+        // A program that ended well takes its tab with it; one that did not stays, so that what it said is read, and
+        // how it ended is said under it.
         if (const auto ended = one.terminal->ended(); ended && !ended->signalled && ended->code == 0) return closes(id);
+        else if (ended && !std::exchange(one.told, true)) return says_how(*one.terminal, *ended);
         one.changes.set(one.changes.peek() + 1);
         shows_tabs();
+    }
+    // Why a program that did not end well is gone. On a phone, one ended by force (9, or a shell's 137 for it) was
+    // most likely the system's doing: it ends what an application runs past a number of processes.
+    void says_how(Terminal& terminal, openhal::terminal::Status status) {
+        const bool killed = status.signalled ? status.code == 9 : status.code == 137;
+        terminal.note(omui::translate(status.signalled ? "os.ended_signal" : "os.ended_status", Value{}.set("code", status.code)));
+        if (killed && options.device.phone) terminal.note(omui::translate("os.ended_by_android", Value{}));
     }
     void closes(std::int64_t id) {
         const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
@@ -234,6 +244,13 @@ struct App::State {
         const auto questions = question_rows(facts.may, now);
         const auto missing = missing_rows(facts.setup);
         put("systems", systems);
+        std::vector<std::string> names;
+        for (const auto& row : systems) names.push_back(text_of(row.fields, "name"));
+        const auto home = names.empty() ? std::string{} : preferred(names);
+        // Beside "new terminal", which is one in the home system, the others are offered by name.
+        std::vector<Row> others;
+        std::ranges::copy_if(systems, std::back_inserter(others), [&](const Row& row) { return text_of(row.fields, "name") != home; });
+        put("other_systems", std::move(others));
         put("runs", run_rows(facts.runs, chosen, now));
         put("generations", generation_rows(facts.history, now));
         put("agents", agents);
@@ -251,15 +268,13 @@ struct App::State {
         chosen_one.set(Value{}.set("name", chosen).set("about", about).set("runs", runs).set("versions", versions));
         std::int64_t grants = 0;
         if (const auto* const lasting = facts.may.get("lasting"); lasting && lasting->list()) grants = static_cast<std::int64_t>(lasting->list()->size());
-        std::vector<std::string> names;
-        for (const auto& row : systems) names.push_back(text_of(row.fields, "name"));
         luban.set(Value{}
                       .set("there", usable())
                       .set("carried", !options.device.luban.empty())
                       .set("machine", !options.device.shell.empty())
                       .set("known", known())
                       .set("refused", refused)
-                      .set("home", names.empty() ? std::string{} : preferred(names))
+                      .set("home", home)
                       .set("systems", static_cast<std::int64_t>(systems.size()))
                       .set("agents", static_cast<std::int64_t>(agents.size()))
                       .set("questions", static_cast<std::int64_t>(questions.size()))
@@ -671,7 +686,7 @@ struct App::State {
             floating = std::make_unique<Floating>(posts(), [this] { return runtime->drawn_bounds(runtime->find("main/mui")); });
         appears(read_kept("look"));
         last_system = read_kept("system");
-        for (const auto name : {"tabs", "systems", "runs", "generations", "agents", "questions", "grants", "abilities"}) (void)on.model(name);
+        for (const auto name : {"tabs", "systems", "other_systems", "runs", "generations", "agents", "questions", "grants", "abilities"}) (void)on.model(name);
         verbs();
         shows();
         begin();

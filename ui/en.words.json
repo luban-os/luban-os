@@ -4,7 +4,7 @@
   "version": "Version {$number :number}", "waits_for_you": "waits for you", "in_environment": "in {$name}", "not_running": "not running",
   "asks": "{$who} asks to be let", "question_detail": "{$verb} · run {$run :number}", "asked": "Asks", "copy": "Copy", "paste": "Paste", "select_all": "Select all", "you": "you", "until_later": "{$hours :number} h left", "used": "used {$when}",
   "effect_read": "may read", "effect_reversible": "may do what can be taken back", "effect_irreversible": "may do what cannot be taken back", "effect_external": "may reach outside",
-  "menu": "Systems, agents and settings", "terminal": "Terminal", "new_terminal": "New terminal", "this_machine": "This machine's terminal", "open_in": "In {$name}",
+  "menu": "Systems, agents and settings", "terminal": "Terminal", "ended_signal": "The program was ended by signal {$code}.", "ended_status": "The program ended with status {$code}.", "ended_by_android": "Android ends what an application runs past 32 processes. Run fewer at once, or turn on Developer options → Disable child process restrictions.", "new_terminal": "New terminal", "this_machine": "This machine's terminal", "open_in": "In {$name}",
   "close": "Close", "back": "Back", "more": "More",
   "once": "Once", "two_hours": "For 2 hours", "always": "Always", "deny": "No",
   "systems": "Systems", "new_system": "New system", "running_count": "{$count :number} running",
