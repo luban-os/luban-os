@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{{application_id}}">
     <uses-sdk android:minSdkVersion="{{min_sdk}}" android:targetSdkVersion="{{target_sdk}}"/>
-    <application android:label="{{label}}" android:icon="@drawable/ic_launcher" android:hasCode="false">
+    <application android:label="{{label}}" android:icon="@drawable/ic_launcher" android:hasCode="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <!-- A change of size or theme is drawn, not a restart: the terminals go on. -->
         <activity android:name="{{activity}}" android:exported="true"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density">
             <meta-data android:name="android.app.lib_name" android:value="{{lib_name}}"/>
             <intent-filter>

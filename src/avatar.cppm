@@ -17,6 +17,8 @@ enum class Face { resting, looking, glad, asleep };
 
 // The picture in a circle of `size` points; `dark` takes the night colours.
 [[nodiscard]] omui::Element avatar(float size, Face face, bool dark);
+// The head alone, without the circle: the title bar's.
+[[nodiscard]] omui::Element avatar_head(float size, Face face, bool dark);
 
 // The same as a standalone SVG of 100 × 100: the icon of the packages.
 [[nodiscard]] std::string avatar_svg(Face face = Face::resting);

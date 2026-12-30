@@ -1,0 +1,69 @@
+// bar: the window's title bar and the system's status bar in one (on a phone, the first row). Mui at the start, then the
+// terminals that are open; at the end what the system says — an agent asking above all, then agents, systems and
+// settings, each an icon and at most a few words. Its empty parts move the window.
+import { box, column, each, given, icon, menu, menuItem, model, row, run, scrollView, select, set, signal, slot, text, toolButton, tr, view, when } from "openmui";
+
+const banner = given("banner", {}), narrow = given("narrow", false), touch = given("touch", false), luban = given("luban", {});
+const room = given("bar_room", { start: 0, end: 0 });
+const adding = signal(false, "adding");
+
+const side = select(touch, 40, 30);
+
+const status = (id: string, label: string, glyph: string, words: unknown, to: string) => toolButton(
+  { id: `status.${id}`, label: tr(label), height: 28, width: "auto", onActivated: run("os.sheet", { to }) },
+  [row({ id: `status.${id}.face`, gap: 5, align: "center", paddingX: 7 }, [
+    icon({ id: `status.${id}.icon`, name: glyph, size: 15, color: "text_muted" }),
+    when(words !== null, text({ id: `status.${id}.words`, text: words ?? "", style: "caption", color: "text_muted", wrap: false })),
+  ])],
+);
+
+// An answer in the bar: a pill of its height.
+const answer = (word: string, label: string, ground: string, ink: string) => toolButton(
+  { id: `ask.${word}`, label: tr(label), width: "auto", height: 22, onActivated: run("os.answer", { question: banner.question, answer: word }) },
+  [row({ id: `ask.${word}.face`, height: 22, paddingX: 9, align: "center", radius: 6, background: ground },
+    [text({ id: `ask.${word}.words`, text: tr(label), style: "caption", color: ink, wrap: false })])],
+);
+
+export default view("bar", row({ id: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
+  toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, onActivated: run("os.sheet", { to: "home" }) }, [slot("avatar")]),
+  scrollView({ id: "tabs", shrink: 1, minWidth: 0, height: 32, horizontal: true, vertical: false }, [
+    row({ id: "tabs.row", gap: 2, height: 32, align: "center" }, [
+      each(model("tabs"), (one) => row({ height: 28, align: "center", gap: 2, paddingRight: 3, radius: 8, background: select(one.active, "background", "transparent") }, [
+        toolButton({ id: "tabs.show", label: one.title, height: 28, width: "auto", onActivated: run("os.tab.show", { id: one.id }) }, [
+          row({ id: "tabs.face", gap: 7, align: "center", paddingX: 9 }, [
+            box({ id: "tabs.dot", width: 7, height: 7, radius: 4, background: one.color }),
+            text({ id: "tabs.title", text: one.title, style: "label", color: select(one.active, "text", "text_muted"), wrap: false, maxLines: 1, maxWidth: 140 }),
+            when(one.system.ne(""), text({ id: "tabs.system", text: one.system, style: "caption", color: "text_muted", wrap: false })),
+          ]),
+        ]),
+        when(one.active, toolButton({ id: "tabs.close", label: tr("os.close"), width: 22, height: 22, onActivated: run("os.tab.close", { id: one.id }) }, [icon({ id: "tabs.close.icon", name: "close", size: 11, color: "text_muted" })])),
+      ])),
+    ]),
+  ]),
+  toolButton({ id: "top.new", label: tr("os.new_terminal"), width: side, height: side, onActivated: set(adding, true) }, [icon({ id: "top.new.icon", name: "plus", size: 16, color: "text_muted" })]),
+  menu({ id: "new", open: adding, onClosed: set(adding, false) }, [
+    menuItem({ id: "new.here", text: tr("os.here"), onActivated: run("os.tab.new", { system: "" }) }),
+    each(model("systems"), (system) => menuItem({ text: tr("os.open_in", { name: system.name }), onActivated: run("os.tab.new", { system: system.name }) })),
+    menuItem({ id: "new.system", text: tr("os.new_system"), onActivated: run("os.system.new") }),
+  ]),
+  box({ id: "bar.room", grow: 1, minWidth: 8 }),
+  when(banner.question.gt(0).and(narrow.eq(false)), row({ id: "ask", height: 30, gap: 6, align: "center", paddingLeft: 9, paddingRight: 2, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning", shrink: 1, minWidth: 0 }, [
+    icon({ id: "ask.icon", name: "shield_ask", size: 15, color: "warning" }),
+    text({ id: "ask.who", text: banner.title, style: "label", wrap: false }),
+    text({ id: "ask.what", text: banner.what, style: "caption", color: "text_muted", wrap: false, maxLines: 1, maxWidth: 300, shrink: 1, minWidth: 0 }),
+    answer("once", "os.once", "accent", "on_accent"),
+    answer("deny", "os.deny", "surface_variant", "text"),
+    toolButton({ id: "ask.more", label: tr("os.more"), width: 26, height: 26, onActivated: run("os.question", { question: banner.question }) }, [icon({ id: "ask.more.icon", name: "chevron_down", size: 14, color: "text_muted" })]),
+  ])),
+  when(banner.question.gt(0).and(narrow), toolButton({ id: "ask.open", label: banner.title, width: "auto", height: 32, onActivated: run("os.question", { question: banner.question }) }, [
+    row({ id: "ask.open.face", gap: 5, align: "center", paddingX: 8, height: 28, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning" }, [
+      icon({ id: "ask.open.icon", name: "shield_ask", size: 15, color: "warning" }),
+      text({ id: "ask.open.words", text: tr("os.asked"), style: "label", wrap: false }),
+    ]),
+  ])),
+  when(narrow.eq(false), row({ id: "statuses", gap: 2, align: "center", shrink: 0 }, [
+    when(luban.agents.gt(0), status("agents", "os.agents", "people", luban.agents, "agents")),
+    when(luban.systems.gt(0), status("systems", "os.systems", "box", luban.systems, "home")),
+    status("settings", "os.settings", "settings", null, "settings"),
+  ])),
+]));

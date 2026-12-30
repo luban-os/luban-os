@@ -1,7 +1,7 @@
 {"$format": "messages@1", "messages": {"os": {
   "just_now": "just now", "minutes_ago": "{$count :number} min ago", "hours_ago": "{$count :number} h ago", "days_ago": "{$count :number} d ago",
   "version": "Version {$number :number}", "waits_for_you": "waits for you", "in_environment": "in {$name}", "not_running": "not running",
-  "asks": "{$who} asks to be let", "question_detail": "{$verb} · run {$run :number}", "you": "you", "until_later": "{$hours :number} h left", "used": "used {$when}",
+  "asks": "{$who} asks to be let", "question_detail": "{$verb} · run {$run :number}", "asked": "Asks", "copy": "Copy", "paste": "Paste", "select_all": "Select all", "you": "you", "until_later": "{$hours :number} h left", "used": "used {$when}",
   "effect_read": "may read", "effect_reversible": "may do what can be taken back", "effect_irreversible": "may do what cannot be taken back", "effect_external": "may reach outside",
   "menu": "Systems, agents and settings", "terminal": "Terminal", "new_terminal": "New terminal", "here": "This machine", "open_in": "In {$name}",
   "close": "Close", "back": "Back", "more": "More",

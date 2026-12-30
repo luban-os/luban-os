@@ -91,9 +91,9 @@ std::string avatar_squares(Face face, char letter) {
     return out;
 }
 
-omui::Element avatar(float size, Face face, bool dark) {
-    // A cell a whole number of points where the circle has the room.
-    const float cell = std::max(1.0f, std::floor(size * 0.76f / 16.0f * 2.0f) / 2.0f);
+omui::Element avatar_head(float size, Face face, bool dark) {
+    // A cell a whole number of half points: squares meet without seams.
+    const float cell = std::max(1.0f, std::floor(size / 16.0f * 2.0f) / 2.0f);
     const float head = cell * 16.0f;
     std::vector<omui::Element> squares;
     for (const char letter : kLetters) {
@@ -108,6 +108,12 @@ omui::Element avatar(float size, Face face, bool dark) {
         with.height = head;
         squares.push_back(omui::path(std::move(with)));
     }
+    auto box = omui::stack({.id = "avatar.face", .width = head, .height = head}, std::move(squares));
+    box.prop("motion", omui::Source(omui::Value(std::string("gather"))));
+    return box;
+}
+
+omui::Element avatar(float size, Face face, bool dark) {
     omui::PathOptions ring;
     ring.id = "avatar.ring";
     ring.d = std::string(kRing);
@@ -117,10 +123,8 @@ omui::Element avatar(float size, Face face, bool dark) {
     ring.view_box = std::string("0 0 100 100");
     ring.width = size;
     ring.height = size;
-    auto face_box = omui::stack({.id = "avatar.face", .width = head, .height = head}, std::move(squares));
-    face_box.prop("motion", omui::Source(omui::Value(std::string("gather"))));
     return omui::stack({.id = "avatar", .width = size, .height = size, .justify = "center", .align = "center", .shrink = 0.0f, .label = "Mui"},
-                       {omui::path(std::move(ring)), std::move(face_box)});
+                       {omui::path(std::move(ring)), avatar_head(size * 0.76f, face, dark)});
 }
 
 std::string avatar_svg(Face face) {

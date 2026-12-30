@@ -13,20 +13,22 @@ The Luban OS application is the interface of Luban OS on computers and phones. I
 
 ## 2. Structure
 
+On a computer the window's title bar, drawn by the application, is the system's status bar; on a phone it is the first row.
+
 ```
-Main screen (terminal)                 Sheet (opened by Mui)
-┌ (Mui) this machine  dev ×  + ┐      ┌ (Mui) Luban OS        × ┐
-│ [an agent asks: what]        │      │ Systems                  │
-│ $ _                          │      │  ● dev         1 running │→ a system
-│                              │      │  ● work                  │
-│ (phone: two rows of keys)    │      │ Agents                 2 │→ agents
-└──────────────────────────────┘      │ Settings                 │→ settings
-                                       └─────────────────────────┘
+Main screen                                                     Sheet (opened by Mui)
+┌ (Mui) this machine  dev × +   [⚠ dev asks … once no ⌄]  ☻2 ▣2 ⚙  ─ □ × ┐   ┌ (Mui) Luban OS        × ┐
+│ $ _                                                                     │   │ Systems                  │
+│                                                                         │   │  ● dev         1 running │→ a system
+│ (phone: two rows of keys)                                               │   │ Agents                 2 │→ agents
+└─────────────────────────────────────────────────────────────────────────┘   │ Settings                 │→ settings
+                                                                              └─────────────────────────┘
 ```
 
 | Page | What is in it |
 |---|---|
-| Terminal | tabs (a dot of the system's colour), the terminal, the question bar, the keys of a phone |
+| Title bar | Mui (opens the sheet), terminal tabs, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons |
+| Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
 | `+` menu | a terminal of this machine, one in a system, a new system |
 | Sheet | the systems, agents, settings |
 | A system | open a terminal; what runs (stop); versions (go back one); at the foot: remove |
@@ -36,7 +38,7 @@ Main screen (terminal)                 Sheet (opened by Mui)
 | This machine | what it cannot do, and what is done instead |
 | A question | who, what, where; no, once, 2 hours, always |
 
-The question bar is one line: who asks and what for, with "more", "no" and "once". The name of the action, the run and longer permissions are on the question's page.
+A question never changes the main screen's layout. In a wide window its status item offers "once", "no" and "more"; on a phone it says that something is asked, and opens the question's page.
 
 ## 3. Texture
 

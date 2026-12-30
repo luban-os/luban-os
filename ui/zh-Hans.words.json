@@ -1,7 +1,7 @@
 {"$format": "messages@1", "messages": {"os": {
   "just_now": "刚刚", "minutes_ago": "{$count :number} 分钟前", "hours_ago": "{$count :number} 小时前", "days_ago": "{$count :number} 天前",
   "version": "第 {$number :number} 版", "waits_for_you": "在等你", "in_environment": "在 {$name} 中", "not_running": "没有运行",
-  "asks": "{$who} 请求许可", "question_detail": "{$verb} · 运行 {$run :number}", "you": "你", "until_later": "还剩 {$hours :number} 小时", "used": "{$when}用过",
+  "asks": "{$who} 请求许可", "question_detail": "{$verb} · 运行 {$run :number}", "asked": "请求", "copy": "复制", "paste": "粘贴", "select_all": "全选", "you": "你", "until_later": "还剩 {$hours :number} 小时", "used": "{$when}用过",
   "effect_read": "可以读", "effect_reversible": "可以做能撤回的事", "effect_irreversible": "可以做不能撤回的事", "effect_external": "可以访问外部",
   "menu": "系统、Agent 与设置", "terminal": "终端", "new_terminal": "新建终端", "here": "本机", "open_in": "在 {$name} 中打开",
   "close": "关闭", "back": "返回", "more": "更多",

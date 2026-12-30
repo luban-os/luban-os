@@ -26,9 +26,10 @@ void speaks(const omui::AppSpec& spec, std::string_view tag) {
 }
 
 struct Shown {
-    App            app;
-    omui::AppSpec  spec;
-    omui::Headless host;
+    App                   app;
+    omui::AppSpec         spec;
+    omui::Headless        host;
+    std::shared_ptr<void> bar;    // the title bar, mounted as a window would (first to go)
 
     explicit Shown(omui::Size size, Options options = {.luban = "/nowhere/luban", .programs = false}, bool dark = false)
         : app{std::move(options)}, spec{app.spec()}, host{{.size = size, .background = omui::Color::transparent(), .theme = brand_theme(dark)}} {
@@ -36,6 +37,7 @@ struct Shown {
         speaks(spec, "zh-Hans");
         spec.setup(host.runtime());
         host.mount("main", spec.view());
+        bar = spec.bar.frame(host.runtime(), spec.frame);
         host.settle();
     }
     ~Shown() { spec.teardown(host.runtime()); }
@@ -104,14 +106,14 @@ UTest Pages__TheAvatarShowsTheState{"Pages.TheAvatarShowsTheState", tag{"pages"}
 
     Shown shown{kWide};
     shown.tells(answers::facts(true));
-    expect(shown.app.face() == Face::looking && shown.sees("banner.once"));
-    expect(shown.host.click("banner.once"));
+    expect(shown.app.face() == Face::looking && shown.sees("ask.once"));
+    expect(shown.host.click("ask.once"));
     shown.host.settle(omui::seconds(0.2));
     shown.app.told(answers::facts(false));
     shown.host.step();
     expect(shown.app.face() == Face::glad) << face_name(shown.app.face());
     shown.host.advance(omui::seconds(2));
-    expect(shown.app.face() == Face::resting && !shown.sees("banner.once"));
+    expect(shown.app.face() == Face::resting && !shown.sees("ask.once"));
 }};
 
 UTest Pages__APhoneHasTheKeysItsKeyboardLacks{"Pages.APhoneHasTheKeysItsKeyboardLacks", tag{"pages"}, [] {

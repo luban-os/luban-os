@@ -99,6 +99,8 @@ struct App::State {
     omui::Signal<Value> chosen_one = omui::signal<Value>(Value{}.set("name", std::string{}).set("about", std::string{}).set("runs", 0).set("versions", 0));
     omui::Signal<Value> luban = omui::signal<Value>(Value{}.set("there", true).set("systems", 0).set("agents", 0).set("questions", 0).set("missing", 0).set("grants", 0).set("version", std::string{}));
     omui::Signal<std::int64_t> turned = omui::signal<std::int64_t>(0);    // another when the terminal in front is another
+    omui::Signal<bool> selected = omui::signal<bool>(false);             // something is chosen in the terminal
+    std::int64_t to_focus = 0;                                            // the terminal to be written to once shown
     bool glad = false;
 
     explicit State(Options given) : options{std::move(given)} {
@@ -137,7 +139,7 @@ struct App::State {
             one->terminal = std::move(*terminal);
             if (!typed.empty()) one->terminal->type(typed);
         }
-        front = one->id;
+        front = to_focus = one->id;
         open.push_back(std::move(one));
         sheet.set(Value(std::string{}));
         turned.set(turned.peek() + 1);
@@ -358,7 +360,7 @@ struct App::State {
         });
         verb("os.tab.new", "Open a terminal, of a system or of this machine", reversible, {{"system", "string"}}, false, [this](const Value& a) { open_terminal(text_of(a, "system")); });
         verb("os.tab.show", "Bring one terminal to the front", reversible, {{"id", "number"}}, false, [this](const Value& a) {
-            front = int_of(a, "id");
+            front = to_focus = int_of(a, "id");
             turned.set(turned.peek() + 1);
             shows_tabs();
         });
@@ -400,7 +402,8 @@ struct App::State {
         load.file = "ui/" + file;
         load.provide = [this](std::string_view wanted) -> std::optional<omui::Signal<Value>> {
             const std::map<std::string_view, omui::Signal<Value>> given{{"sheet", sheet}, {"title", title}, {"sheet_width", sheet_width}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
-                                                                        {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}};
+                                                                        {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban},
+                                                                        {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};
         };
@@ -412,7 +415,11 @@ struct App::State {
         auto& kept = views[std::string(name)];
         kept = std::make_unique<omui::viewdoc::View>(std::move(*loaded));
         if (name == "home") kept->slot("avatar", pictured(64));
+        if (name == "bar") kept->slot("avatar", headed(24));
         return kept.get();
+    }
+    Element headed(float size) {
+        return omui::dynamic([this, size]() -> std::vector<Element> { return {avatar_head(size, face_of(face.get().as_string()), dark.get().as_bool())}; });
     }
     // The avatar at a size, another when what there is to say or the appearance is.
     Element pictured(float size) {
@@ -439,24 +446,51 @@ struct App::State {
                 size = {static_cast<std::uint16_t>(std::clamp(columns, 2, 1000)), static_cast<std::uint16_t>(std::clamp(rows, 1, 1000))};
                 for (auto& each : open)
                     if (each->terminal) each->terminal->resize(size);
+                // Just shown, it is written to at once (not on a phone, where that raises the keyboard).
+                if (to_focus == front && !options.touch) {
+                    to_focus = 0;
+                    runtime->queue().post([this] {
+                        if (const auto node = screen_node(); runtime->valid(node)) runtime->focus(node);
+                    });
+                }
             };
             with.on_key = [this](std::string key, std::string kind, std::vector<std::string> held, bool, bool writes) {
                 if (kind != "down" || writes) return;
                 const auto has = [&](std::string_view mod) { return std::ranges::contains(held, mod); };
+                // Ctrl+C with something chosen copies it (as Windows' terminal does); else it is the program's.
+                if ((key == "c" || key == "C") && has("ctrl") && !has("shift") && selected.peek()) {
+                    does_to_screen("copy");
+                    does_to_screen("select_none");
+                    return;
+                }
                 pressed(key, has("shift"), has("ctrl"), has("alt"));
             };
+            with.on_chosen = [this](bool any) { selected.set(any); };
             with.on_typed = [this](std::string text) { typed(text); };
             with.on_pasted = [this](std::string text) {
                 if (auto* const now = in_front(); now && now->terminal) now->terminal->paste(text);
             };
-            return {omui::text_grid(std::move(with), source)};
+            const auto does = [this](std::string_view action) { return [this, action] { does_to_screen(action); }; };
+            return {omui::text_grid(std::move(with), source),
+                    omui::context_menu({.id = "screen.menu", .label = omui::translate("os.terminal", Value{})},
+                                       {omui::menu_item({.id = "screen.copy", .disabled = omui::computed([this] { return !selected.get(); }), .shortcut = std::string("Ctrl+Shift+C"),
+                                                         .text = omui::translate("os.copy", Value{}), .on_activated = does("copy")}),
+                                        omui::menu_item({.id = "screen.paste", .shortcut = std::string("Ctrl+Shift+V"), .text = omui::translate("os.paste", Value{}), .on_activated = does("paste")}),
+                                        omui::menu_item({.id = "screen.all", .text = omui::translate("os.select_all", Value{}), .on_activated = does("select_all")})})};
         });
+    }
+    omui::NodeId screen_node() const { return runtime ? runtime->find(std::format("main/shell/terminal/screen.{}", front)) : omui::NodeId{}; }
+    void does_to_screen(std::string_view action) {
+        if (const auto node = screen_node(); runtime && runtime->valid(node)) (void)runtime->perform(node, action, Value{});
+    }
+    Element bar() {
+        auto* const loaded = view("bar");
+        return loaded ? loaded->element() : omui::text({.id = "broken.bar", .text = troubles.empty() ? std::string("the bar does not read") : troubles.front()});
     }
     Element root() {
         auto* const shell = view("shell");
         auto* const sheet_view = view("sheet");
         if (!shell || !sheet_view) return omui::text({.id = "broken", .text = troubles.empty() ? std::string("the interface does not read") : troubles.front()});
-        shell->slot("avatar", pictured(40));
         shell->slot("screen", omui::column({.id = "terminal", .width = kWhole, .min_height = 0.0f, .padding = omui::Edges(8), .grow = 1.0f}, {screen()}));
         shell->slot("keys", omui::dynamic([this] { return touch.get().as_bool() ? one("keys") : std::vector<Element>{}; }));
         sheet_view->slot("page", omui::dynamic([this]() -> std::vector<Element> {
@@ -475,7 +509,9 @@ struct App::State {
                            }
                            if (const auto* const is = said.get("dark")) drawn(is->as_bool());
                        });
-        return omui::stack({.id = "app", .width = kWhole, .height = kWhole}, {shell->element(), sheet_view->element(), std::move(measure)});
+        // The slot's margin keeps it under the title bar and inside a frame's shadow: it takes what is left, never
+        // 100% of the window.
+        return omui::stack({.id = "app", .min_width = 0.0f, .min_height = 0.0f, .align_self = "stretch", .grow = 1.0f}, {shell->element(), sheet_view->element(), std::move(measure)});
     }
     void starts(omui::Runtime& on) {
         runtime = &on;
@@ -517,6 +553,11 @@ omui::AppSpec App::spec() {
     out.theme = brand_theme(false);
     out.dark_theme = brand_theme(true);
     out.view = [state = state_.get()] { return state->root(); };
+    // The window's title bar is the system's status bar; on a phone and headless it is the first row.
+    out.bar = [state = state_.get()] { return state->bar(); };
+    out.frame.title_bar = 40;
+    out.frame.corners = omui::WindowFrameCorners::top;
+    out.transparent_frame = true;
     out.setup = [state = state_.get()](omui::Runtime& runtime) { state->starts(runtime); };
     out.teardown = [state = state_.get()](omui::Runtime&) { state->ends(); };
     for (const auto& [file, text] : words_files) out.catalogs.emplace_back(std::string(file.substr(0, file.find('.'))), text);
