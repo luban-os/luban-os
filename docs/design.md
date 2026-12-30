@@ -57,6 +57,7 @@ A terminal of the application is a terminal in a Luban system. It begins with a 
 
 | State | Main screen |
 |---|---|
+| there is no `luban` | what brings it, and this machine's terminal (a computer) |
 | there never was a system | a terminal that makes `core`, read as it goes, then entered |
 | making it failed, or all were removed | the editions: core (recommended), tiny, tiny-musl, agent-workspace |
 | `luban` refuses to list | its words, and the editions |

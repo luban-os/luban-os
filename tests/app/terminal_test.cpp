@@ -19,6 +19,7 @@ UTest Terminal__WhatIsTypedReachesTheProgram{"Terminal.WhatIsTypedReachesTheProg
     spec.setup(host.runtime());
     host.mount("main", spec.view());
     host.settle();
+    expect(host.bounds("edition.core").width == 0.0f) << "no luban here: nothing to choose among";
     expect(fatal(host.click("welcome.machine")));  // no luban here: this machine's own terminal is asked for
     host.settle();
     expect(fatal(app.terminals() == 1u)) << (app.troubles().empty() ? "" : app.troubles().front());
