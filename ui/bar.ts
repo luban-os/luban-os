@@ -17,11 +17,11 @@ const status = (id: string, label: string, glyph: string, words: unknown, to: st
   ])],
 );
 
-// An answer in the bar: a pill of its height.
+// An answer in the bar: a pill of its height, the button itself.
 const answer = (word: string, label: string, ground: string, ink: string) => toolButton(
-  { id: `ask.${word}`, label: tr(label), width: "auto", height: 22, onActivated: run("os.answer", { question: banner.question, answer: word }) },
-  [row({ id: `ask.${word}.face`, height: 22, paddingX: 9, align: "center", radius: 6, background: ground },
-    [text({ id: `ask.${word}.words`, text: tr(label), style: "caption", color: ink, wrap: false })])],
+  { id: `ask.${word}`, label: tr(label), width: "auto", height: 22, padding: 0, paddingX: 9, radius: 6, background: ground,
+    onActivated: run("os.answer", { question: banner.question, answer: word }) },
+  [text({ id: `ask.${word}.words`, text: tr(label), style: "caption", color: ink, wrap: false })],
 );
 
 export default view("bar", row({ id: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
@@ -55,8 +55,9 @@ export default view("bar", row({ id: "bar", width: "100%", height: "100%", align
     answer("deny", "os.deny", "surface_variant", "text"),
     toolButton({ id: "ask.more", label: tr("os.more"), width: 26, height: 26, onActivated: run("os.question", { question: banner.question }) }, [icon({ id: "ask.more.icon", name: "chevron_down", size: 14, color: "text_muted" })]),
   ])),
-  when(banner.question.gt(0).and(narrow), toolButton({ id: "ask.open", label: banner.title, width: "auto", height: 32, onActivated: run("os.question", { question: banner.question }) }, [
-    row({ id: "ask.open.face", gap: 5, align: "center", paddingX: 8, height: 28, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning" }, [
+  when(banner.question.gt(0).and(narrow), toolButton({ id: "ask.open", label: banner.title, width: "auto", height: 28, padding: 0, paddingX: 8, radius: 8,
+    background: "surface", borderWidth: 1, borderColor: "warning", onActivated: run("os.question", { question: banner.question }) }, [
+    row({ id: "ask.open.face", gap: 5, align: "center" }, [
       icon({ id: "ask.open.icon", name: "shield_ask", size: 15, color: "warning" }),
       text({ id: "ask.open.words", text: tr("os.asked"), style: "label", wrap: false }),
     ]),

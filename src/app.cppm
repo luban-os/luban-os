@@ -6,6 +6,7 @@ import omui;
 import :client;
 import :terminal;
 import :avatar;
+import :floating;
 export import :view_files;
 export import :words_files;
 
@@ -25,7 +26,7 @@ struct Facts {
 struct Options {
     std::optional<std::filesystem::path> luban;              // none: it is not on this machine
     std::vector<std::string>             shell;              // the program of a terminal that is of no system
-    bool                                 touch { false };    // a row of keys under the terminal
+    bool                                 touch { false };    // a phone's shape: no title bar, Mui floating, a row of keys
     bool                                 programs { true };  // terminals start programs
     std::optional<std::filesystem::path> kept;               // where the chosen appearance is kept
 };

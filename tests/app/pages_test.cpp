@@ -37,7 +37,7 @@ struct Shown {
         speaks(spec, "zh-Hans");
         spec.setup(host.runtime());
         host.mount("main", spec.view());
-        bar = spec.bar.frame(host.runtime(), spec.frame);
+        if (spec.bar) bar = spec.bar.frame(host.runtime(), spec.frame);
         host.settle();
     }
     ~Shown() { spec.teardown(host.runtime()); }
@@ -125,6 +125,61 @@ UTest Pages__APhoneHasTheKeysItsKeyboardLacks{"Pages.APhoneHasTheKeysItsKeyboard
     expect(!wide.sees("key.Tab"));
 }};
 
+void touches(Shown& shown, omui::PointerKind kind, omui::Point at) {
+    omui::PointerEvent touch;
+    touch.kind = kind;
+    touch.position = at;
+    touch.type = omui::PointerType::touch;
+    touch.button = omui::MouseButton::left;
+    touch.buttons = kind == omui::PointerKind::up ? 0 : 1;
+    shown.host.step({touch});
+}
+
+UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBar", tag{"pages"}, [] {
+    Shown shown{kPhone, {.luban = "/nowhere/luban", .touch = true, .programs = false}};
+    shown.app.shows("sh", "", "$ ");
+    shown.tells(answers::facts(false));
+    expect(!shown.sees("top.avatar") && shown.sees("mui")) << "no title bar";
+    expect(shown.app.troubles().empty()) << (shown.app.troubles().empty() ? "" : shown.app.troubles().front());
+    const auto at_first = shown.host.bounds("mui");
+    expect(at_first.right() <= kPhone.width && at_first.x > kPhone.width / 2) << at_first.x;
+    expect(shown.host.click("mui"));
+    shown.host.settle();
+    expect(shown.sees("tabs.show") && shown.sees("new.here") && shown.sees("to.settings"));
+    expect(shown.host.click("mui"));
+    shown.host.settle();
+    expect(!shown.sees("new.here"));
+
+    // Carried to the left and let go: it stays at that side, and nothing opened.
+    const omui::Point taken{at_first.x + 26, at_first.y + 26};
+    touches(shown, omui::PointerKind::down, taken);
+    for (int step = 1; step <= 6; ++step) touches(shown, omui::PointerKind::move, {taken.x - 45.0f * step, taken.y - 40.0f * step});
+    touches(shown, omui::PointerKind::up, {taken.x - 270, taken.y - 240});
+    shown.host.settle();
+    const auto left_there = shown.host.bounds("mui");
+    expect(std::abs(left_there.x - Floating::kGap) < 1) << left_there.x;
+    expect(std::abs(left_there.y - (at_first.y - 240)) < 2) << std::format("{} from {}", left_there.y, at_first.y);
+    expect(!shown.sees("new.here")) << "carried, not tapped";
+
+    // A smaller room for a while (a keyboard) keeps it in sight; the room back, it is where it was put.
+    shown.host.runtime().resize({kPhone.width, 320}, 1);
+    shown.host.settle();
+    expect(shown.host.bounds("mui").bottom() <= 320 - 104) << shown.host.bounds("mui").bottom();
+    shown.host.runtime().resize(kPhone, 1);
+    shown.host.settle();
+    expect(std::abs(shown.host.bounds("mui").y - left_there.y) < 1) << shown.host.bounds("mui").y;
+
+    // Something waits: marked on it, and answered in what it drops.
+    shown.tells(answers::facts(true));
+    expect(shown.sees("mui.mark"));
+    expect(shown.host.click("mui"));
+    shown.host.settle();
+    expect(shown.sees("ask.once") && shown.sees("ask.deny"));
+    expect(shown.host.click("ask.once"));
+    shown.host.settle(omui::seconds(0.2));
+    expect(!shown.sees("new.here")) << "an answer closes it";
+}};
+
 UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
     const char* const at = std::getenv("LUBAN_PICTURES");
     if (!at || !*at) return;
@@ -144,6 +199,12 @@ UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
             save("terminal");
             shown.tells(answers::facts(true), "dev");
             save("asked");
+            if (phone) {
+                (void)shown.host.click("mui");
+                save("panel");
+                (void)shown.host.click("mui");
+                shown.host.settle();
+            }
             shown.tells(answers::facts(false), "dev");
             shown.goes("home");
             save("home");

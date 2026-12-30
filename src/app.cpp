@@ -19,6 +19,7 @@ using omui::Value;
 const omui::Dim      kWhole{mlibs::layout::Length::percent(100)};
 constexpr float      kNarrowBelow = 720.0f;
 constexpr float      kSheet = 360.0f;
+constexpr float      kKeys = 104.0f;  // the two rows of keys, which the floating Mui stays above
 constexpr auto       kGladFor = omui::seconds(1.5);
 
 std::string text_of(const Value& value, std::string_view key) {
@@ -33,21 +34,22 @@ std::int64_t now_seconds() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-// Says how wide it is laid out and whether it is drawn dark: the views take another shape below a width, and the
-// terminals' colours follow the appearance.
+// Says where it is laid out, how large, and whether it is drawn dark: the views take another shape below a width, the
+// floating Mui keeps within it, and the terminals' colours follow the appearance. It covers what fills the window.
 struct Measured {
     static constexpr std::string_view name = "luban-measured";
     omui::Services* services = nullptr;
     omui::NodeId    node;
-    float           width = -1;
+    omui::Rect      box{0, 0, -1, -1};
     mutable bool    dark = false;
     bool            said_dark = false;
     void mount(omui::Services& s, omui::NodeId n) { services = &s, node = n; }
     void laid_out() {
-        const float now = services->bounds(node).width;
-        if (now == width && dark == said_dark) return;
-        width = now, said_dark = dark;
-        services->emit(node, "measured", Value{}.set("width", static_cast<double>(now)).set("dark", dark));
+        const omui::Rect now = services->bounds(node);
+        if (now.x == box.x && now.y == box.y && now.width == box.width && now.height == box.height && dark == said_dark) return;
+        box = now, said_dark = dark;
+        services->emit(node, "measured", Value{}.set("x", static_cast<double>(now.x)).set("y", static_cast<double>(now.y))
+                                             .set("width", static_cast<double>(now.width)).set("height", static_cast<double>(now.height)).set("dark", dark));
     }
     void style(const omui::Theme& theme, mlibs::layout::Style& s) const {
         dark = theme.dark;
@@ -99,6 +101,8 @@ struct App::State {
     omui::Signal<Value> chosen_one = omui::signal<Value>(Value{}.set("name", std::string{}).set("about", std::string{}).set("runs", 0).set("versions", 0));
     omui::Signal<Value> luban = omui::signal<Value>(Value{}.set("there", true).set("systems", 0).set("agents", 0).set("questions", 0).set("missing", 0).set("grants", 0).set("version", std::string{}));
     omui::Signal<std::int64_t> turned = omui::signal<std::int64_t>(0);    // another when the terminal in front is another
+    omui::Signal<Value> panel_width = omui::signal<Value>(Value(320.0));  // of what the floating Mui holds
+    std::unique_ptr<Floating> floating;                                  // a phone's, in place of the title bar
     omui::Signal<bool> selected = omui::signal<bool>(false);             // something is chosen in the terminal
     std::int64_t to_focus = 0;                                            // the terminal to be written to once shown
     bool glad = false;
@@ -281,6 +285,7 @@ struct App::State {
     }
     // The sheet's page; none closes it.
     void go(std::string_view to) {
+        closes_panel();
         std::string named;
         if (to == "home") named = "Luban OS";
         else if (to == "system") named = chosen;
@@ -305,6 +310,7 @@ struct App::State {
             }
     }
     void answers(std::int64_t number, std::string_view answer) {
+        closes_panel();
         does(answer_words(number, answer));
         if (sheet.peek().as_string() == "question") go("");
         if (answer == "deny" || !runtime) return;
@@ -358,8 +364,12 @@ struct App::State {
             appears(text_of(a, "look"));
             keeps_look();
         });
-        verb("os.tab.new", "Open a terminal, of a system or of this machine", reversible, {{"system", "string"}}, false, [this](const Value& a) { open_terminal(text_of(a, "system")); });
+        verb("os.tab.new", "Open a terminal, of a system or of this machine", reversible, {{"system", "string"}}, false, [this](const Value& a) {
+            closes_panel();
+            open_terminal(text_of(a, "system"));
+        });
         verb("os.tab.show", "Bring one terminal to the front", reversible, {{"id", "number"}}, false, [this](const Value& a) {
+            closes_panel();
             front = to_focus = int_of(a, "id");
             turned.set(turned.peek() + 1);
             shows_tabs();
@@ -402,7 +412,7 @@ struct App::State {
         load.file = "ui/" + file;
         load.provide = [this](std::string_view wanted) -> std::optional<omui::Signal<Value>> {
             const std::map<std::string_view, omui::Signal<Value>> given{{"sheet", sheet}, {"title", title}, {"sheet_width", sheet_width}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
-                                                                        {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban},
+                                                                        {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}, {"panel_width", panel_width},
                                                                         {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};
@@ -420,6 +430,21 @@ struct App::State {
     }
     Element headed(float size) {
         return omui::dynamic([this, size]() -> std::vector<Element> { return {avatar_head(size, face_of(face.get().as_string()), dark.get().as_bool())}; });
+    }
+    void closes_panel() {
+        if (floating) floating->close();
+    }
+    // What the floating button shows: the avatar, and a mark while something waits for the person.
+    Element floating_face() {
+        return omui::dynamic([this]() -> std::vector<Element> {
+            std::vector<Element> parts{headed(34)};
+            if (banner.get().get("question")->as_int() > 0) {
+                auto mark = omui::box({.id = "mui.mark", .width = 12, .height = 12, .background = "warning", .border_color = "surface", .border_width = 2, .radius = 6});
+                mark.prop("position", omui::Source(Value(std::string("absolute")))).prop("left", omui::Source(Value(38.0))).prop("top", omui::Source(Value(2.0)));
+                parts.push_back(std::move(mark));
+            }
+            return parts;
+        });
     }
     // The avatar at a size, another when what there is to say or the appearance is.
     Element pictured(float size) {
@@ -500,23 +525,35 @@ struct App::State {
         Element measure;
         measure.id = "measure";
         measure.type = &omui::component_type<Measured>();
-        measure.prop("width", omui::Source(Value(std::string("100%")))).prop("height", omui::Source(Value(1.0))).prop("pointer_events", omui::Source(Value(std::string("none"))));
+        measure.prop("width", omui::Source(Value(std::string("100%")))).prop("height", omui::Source(Value(std::string("100%")))).prop("pointer_events", omui::Source(Value(std::string("none"))));
         measure.on("measured", [this](const Value& said) {
                            if (const auto* const width = said.get("width")) {
                                const auto now = width->as_double();
                                narrow.set(Value(now < kNarrowBelow));
                                sheet_width.set(Value(now < kNarrowBelow ? std::min<double>(kSheet, now - 40) : static_cast<double>(kSheet)));
+                               panel_width.set(Value(std::min<double>(340, now - 40)));
+                               if (floating)
+                                   floating->room({static_cast<float>(said.get("x")->as_double()), static_cast<float>(said.get("y")->as_double()),
+                                                   static_cast<float>(now), static_cast<float>(said.get("height")->as_double())},
+                                                  kKeys);
                            }
                            if (const auto* const is = said.get("dark")) drawn(is->as_bool());
                        });
         // The slot's margin keeps it under the title bar and inside a frame's shadow: it takes what is left, never
         // 100% of the window.
-        return omui::stack({.id = "app", .min_width = 0.0f, .min_height = 0.0f, .align_self = "stretch", .grow = 1.0f}, {shell->element(), sheet_view->element(), std::move(measure)});
+        std::vector<Element> parts{shell->element(), std::move(measure)};
+        if (floating) {
+            auto* const panel = view("panel");
+            if (panel) std::ranges::move(floating->elements(floating_face(), panel->element()), std::back_inserter(parts));
+        }
+        parts.push_back(sheet_view->element());
+        return omui::stack({.id = "app", .min_width = 0.0f, .min_height = 0.0f, .align_self = "stretch", .grow = 1.0f}, std::move(parts));
     }
     void starts(omui::Runtime& on) {
         runtime = &on;
-        options.touch = options.touch || omui::current_platform() == omui::Platform::android;
         touch.set(Value(options.touch));
+        if (options.touch)
+            floating = std::make_unique<Floating>(posts(), [this] { return runtime->drawn_bounds(runtime->find("main/mui")); });
         if (options.kept)
             if (std::ifstream file{*options.kept}; file) {
                 std::string as;
@@ -535,6 +572,7 @@ struct App::State {
         else shows_tabs();
     }
     void ends() {
+        floating.reset();
         client.reset();
         open.clear();
         views.clear();
@@ -553,11 +591,14 @@ omui::AppSpec App::spec() {
     out.theme = brand_theme(false);
     out.dark_theme = brand_theme(true);
     out.view = [state = state_.get()] { return state->root(); };
-    // The window's title bar is the system's status bar; on a phone and headless it is the first row.
-    out.bar = [state = state_.get()] { return state->bar(); };
-    out.frame.title_bar = 40;
-    out.frame.corners = omui::WindowFrameCorners::top;
-    out.transparent_frame = true;
+    // The window's title bar is the system's status bar (headless, the first row). A phone has none: the terminal fills
+    // it, and what the bar would say drops from a floating Mui.
+    if (!state_->options.touch) {
+        out.bar = [state = state_.get()] { return state->bar(); };
+        out.frame.title_bar = 40;
+        out.frame.corners = omui::WindowFrameCorners::top;
+        out.transparent_frame = true;
+    }
     out.setup = [state = state_.get()](omui::Runtime& runtime) { state->starts(runtime); };
     out.teardown = [state = state_.get()](omui::Runtime&) { state->ends(); };
     for (const auto& [file, text] : words_files) out.catalogs.emplace_back(std::string(file.substr(0, file.find('.'))), text);

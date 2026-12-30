@@ -26,6 +26,7 @@ mlibs.ts          = { git = "https://github.com/meng-engine/mlibs", rev = "a41a6
 luban.term        = { git = "https://github.com/luban-os/base", rev = "0334d9d237f9c5747c38320b452c6e97b298fdcb" }  # a screen from a program's bytes
 openhal.terminal  = { git = "https://github.com/luban-os/ohal", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c" }  # a program on a terminal of its own
 mcpplibs.os       = "0.4.27"
+mlibs.text.fonts.mono = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }  # the terminal's monospace face
 
 # Android, from API level 24; run through adb on the emulator or a phone.
 [target.x86_64-linux-android]

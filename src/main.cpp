@@ -17,6 +17,9 @@ std::optional<std::filesystem::path> kept_in() {
 int main(int argc, char** argv) {
     luban::os::Options options;
     options.luban = luban::os::find_luban();
+    // A phone's shape is chosen before the window is (its bar is in the application's description): every Android
+    // process has ANDROID_ROOT in its environment.
+    options.touch = mcpplibs::os::env::get("ANDROID_ROOT").has_value();
     options.kept = kept_in();
     luban::os::App app(std::move(options));
     return omui::run(app.spec(), argc, argv);

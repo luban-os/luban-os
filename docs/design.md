@@ -13,21 +13,32 @@ The Luban OS application is the interface of Luban OS on computers and phones. I
 
 ## 2. Structure
 
-On a computer the window's title bar, drawn by the application, is the system's status bar; on a phone it is the first row.
+On a computer the window's title bar, drawn by the application, is the system's status bar. A phone has none: the terminal fills the screen, and what the bar would say drops from a floating Mui button.
 
 ```
 Main screen                                                     Sheet (opened by Mui)
 ┌ (Mui) this machine  dev × +   [⚠ dev asks … once no ⌄]  ☻2 ▣2 ⚙  ─ □ × ┐   ┌ (Mui) Luban OS        × ┐
 │ $ _                                                                     │   │ Systems                  │
 │                                                                         │   │  ● dev         1 running │→ a system
-│ (phone: two rows of keys)                                               │   │ Agents                 2 │→ agents
+│                                                                         │   │ Agents                 2 │→ agents
 └─────────────────────────────────────────────────────────────────────────┘   │ Settings                 │→ settings
                                                                               └─────────────────────────┘
+
+Phone                             Mui tapped
+┌ system status bar ────┐        ┌───────────────────────┐
+│ $ _                   │        │ ⚠ dev asks to be let   │
+│                       │        │ [once] [no]      more  │
+│                (Mui)• │        │ ● sh                 × │
+│                       │        │ + new terminal         │
+│ Esc /  -  Home ↑ …    │        │ open in dev            │
+│ Tab Ctrl Alt ← ↓ …    │        │ Agents Systems Settings│
+└───────────────────────┘        └───────────────(Mui)•──┘
 ```
 
 | Page | What is in it |
 |---|---|
 | Title bar | Mui (opens the sheet), terminal tabs, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons |
+| Floating Mui (phone) | carried anywhere, left at the nearer side; tapped, a panel above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings; marked while an agent asks |
 | Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
 | `+` menu | a terminal of this machine, one in a system, a new system |
 | Sheet | the systems, agents, settings |
@@ -38,14 +49,14 @@ Main screen                                                     Sheet (opened by
 | This machine | what it cannot do, and what is done instead |
 | A question | who, what, where; no, once, 2 hours, always |
 
-A question never changes the main screen's layout. In a wide window its status item offers "once", "no" and "more"; on a phone it says that something is asked, and opens the question's page.
+A question never changes the main screen's layout. In a wide window its status item offers "once", "no" and "more"; a narrow one says that something is asked and opens the question's page; on a phone Mui is marked, and the panel it drops answers.
 
 ## 3. Texture
 
 | Item | Rule |
 |---|---|
 | Colour | light: paper `#faf9f6`, ink `#1e1b4b`, indigo `#4f46e5`; dark: ink ground `#13121f`, indigo `#8b85ff`; the brand's |
-| Depth | the top bar is on the terminal's ground, a hairline between; shadows only under the sheet and menus |
+| Depth | the top bar is on the terminal's ground, a hairline between; shadows only under the sheet, menus and the floating Mui |
 | Corners | controls 10, sheet and cards 16, dots and the avatar round |
 | Spacing | 4, 8, 12, 16, 24 |
 | Type | sans for the interface; monospace for commands and the terminal |
@@ -73,19 +84,21 @@ omui's style and hanim decide how a change moves; the application states only wh
 | a terminal opens or closes | its tab grows in or folds away, the others move to their places |
 | a question arrives | the bar drops from the top, the terminal giving it room |
 | Mui changes picture | the pixels gather |
-| a press | the framework's press |
+| a press | the framework's press, in the button's shape |
+| Mui let go | springs to the nearer side |
 
 With reduced motion the states still change; nothing travels.
 
 ## 5. Computer and phone
 
-| | width ≥ 720 | width < 720 |
+| | Computer | Phone |
 |---|---|---|
-| Sheet | 360 wide | nearly the whole width |
+| Status bar | the window's own title bar | none; the floating Mui |
+| Sheet | 360 wide; nearly the whole width below 720 | nearly the whole width |
 | Keys | none | Esc, Tab, Ctrl, Alt, arrows, paging |
 | Targets | 32 | 40 |
 
-On Android the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape. `omui.host.android` has no soft keyboard yet, so a phone types only with the row of keys; the keyboard is to be done in omui.
+On Android the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape. A tap on the terminal brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
 
 ## 6. With luban
 
@@ -111,6 +124,6 @@ These are targets and have not been measured.
 | Stage | Content |
 |---|---|
 | 1 | terminal as the main screen, the sheet's pages, the question bar, Mui, light and dark, both layouts, packages for Linux and Android |
-| 2 | the soft keyboard and input methods of Android in omui; a notification when an agent asks |
+| 2 | composing input methods on Android (Chinese and others); a notification when an agent asks |
 | 3 | terminals that go on after the application closes (through `openhal-terminal`); split, find, type size |
 | 4 | the `luban` of another machine over the network |
