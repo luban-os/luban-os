@@ -1,0 +1,20 @@
+{"$format": "messages@1", "messages": {"os": {
+  "just_now": "just now", "minutes_ago": "{$count :number} min ago", "hours_ago": "{$count :number} h ago", "days_ago": "{$count :number} d ago",
+  "version": "Version {$number :number}", "waits_for_you": "waits for you", "in_environment": "in {$name}", "not_running": "not running",
+  "asks": "{$who} asks to be let", "question_detail": "{$verb} · run {$run :number}", "you": "you", "until_later": "{$hours :number} h left", "used": "used {$when}",
+  "effect_read": "may read", "effect_reversible": "may do what can be taken back", "effect_irreversible": "may do what cannot be taken back", "effect_external": "may reach outside",
+  "menu": "Systems, agents and settings", "terminal": "Terminal", "new_terminal": "New terminal", "here": "This machine", "open_in": "In {$name}",
+  "close": "Close", "back": "Back", "more": "More",
+  "once": "Once", "two_hours": "For 2 hours", "always": "Always", "deny": "No",
+  "systems": "Systems", "new_system": "New system", "running_count": "{$count :number} running",
+  "summary": "{$systems :number} systems · {$runs :number} agents",
+  "no_luban": "luban is not on this machine", "no_luban_why": "Systems, agents and permissions are luban's. To install it:",
+  "no_systems": "No system yet", "no_systems_why": "A system is a Linux of its own, with its own packages and versions.",
+  "enter": "Open a terminal", "running": "Running", "nothing_runs": "Nothing runs in it", "stop": "Stop",
+  "versions": "Versions", "go_back": "Go back one version", "remove": "Remove system", "remove_why": "Removes its packages, versions and files. luban says what would be lost and asks.",
+  "agents": "Agents", "no_agents": "No agent has a name here yet",
+  "settings": "Settings", "permissions": "Permissions", "machine": "This machine", "count": "{$count :number}", "lacks": "{$count :number} not there",
+  "look": "Appearance", "look_system": "System", "look_light": "Light", "look_dark": "Dark",
+  "about_app": "Luban OS 0.1.0 · Apache-2.0", "about_luban": "luban {$version}",
+  "no_grants": "Nothing is let for longer than once", "take_back": "Take back", "all_there": "Everything luban needs is there"
+}}}

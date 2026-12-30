@@ -1,0 +1,552 @@
+module luban.os;
+
+import std;
+import mcpplibs.os.env;
+import mcpplibs.os.fs;
+import mlibs.ts;
+import omui;
+import omui.lang.ts;
+import omui.ui.text_grid;
+import openhal.terminal;
+
+namespace luban::os {
+namespace {
+
+using omui::Element;
+using omui::Row;
+using omui::Value;
+
+const omui::Dim      kWhole{mlibs::layout::Length::percent(100)};
+constexpr float      kNarrowBelow = 720.0f;
+constexpr float      kSheet = 360.0f;
+constexpr auto       kGladFor = omui::seconds(1.5);
+
+std::string text_of(const Value& value, std::string_view key) {
+    const auto* const one = value.get(key);
+    return one ? std::string(one->as_string()) : std::string{};
+}
+std::int64_t int_of(const Value& value, std::string_view key) {
+    const auto* const one = value.get(key);
+    return one ? one->as_int() : 0;
+}
+std::int64_t now_seconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+// Says how wide it is laid out and whether it is drawn dark: the views take another shape below a width, and the
+// terminals' colours follow the appearance.
+struct Measured {
+    static constexpr std::string_view name = "luban-measured";
+    omui::Services* services = nullptr;
+    omui::NodeId    node;
+    float           width = -1;
+    mutable bool    dark = false;
+    bool            said_dark = false;
+    void mount(omui::Services& s, omui::NodeId n) { services = &s, node = n; }
+    void laid_out() {
+        const float now = services->bounds(node).width;
+        if (now == width && dark == said_dark) return;
+        width = now, said_dark = dark;
+        services->emit(node, "measured", Value{}.set("width", static_cast<double>(now)).set("dark", dark));
+    }
+    void style(const omui::Theme& theme, mlibs::layout::Style& s) const {
+        dark = theme.dark;
+        s.direction = mlibs::layout::Direction::column;
+    }
+};
+
+}  // namespace
+
+std::vector<std::string> machine_shell() {
+    if (const auto said = mcpplibs::os::env::get("SHELL"); said && !said->empty()) return {*said};
+    if (std::filesystem::exists("/system/bin/sh")) return {"/system/bin/sh"};
+    if (const auto found = mcpplibs::os::env::find_executable("cmd.exe")) return {mcpplibs::os::fs::generic_utf8(*found)};
+    return {"/bin/sh"};
+}
+
+struct App::State {
+    struct Open {
+        std::int64_t                      id { 0 };
+        std::string                       system;    // none: of this machine
+        std::string                       called;    // until its program says its title
+        std::unique_ptr<Terminal>         terminal;
+        std::shared_ptr<omui::cells::Lines> shown;   // of a picture's: given, not a program's
+        omui::Signal<std::int64_t>        changes = omui::signal<std::int64_t>(0);
+    };
+
+    Options                     options;
+    omui::Runtime*              runtime { nullptr };
+    std::unique_ptr<Client>     client;
+    std::vector<std::unique_ptr<Open>> open;
+    std::int64_t                front { 0 }, made { 0 };
+    openhal::terminal::Size     size { 80, 24 };
+    Facts                       facts;
+    std::string                 chosen;
+    std::vector<std::string>    troubles;
+    std::map<std::string, std::unique_ptr<omui::viewdoc::View>> views;
+
+    omui::Signal<Value> sheet = omui::signal<Value>(Value(std::string{}));    // the page of the sheet; none: closed
+    omui::Signal<Value> title = omui::signal<Value>(Value(std::string{}));
+    omui::Signal<Value> narrow = omui::signal<Value>(Value(false));
+    omui::Signal<Value> sheet_width = omui::signal<Value>(Value(static_cast<double>(kSheet)));
+    omui::Signal<Value> touch = omui::signal<Value>(Value(false));
+    omui::Signal<Value> look = omui::signal<Value>(Value(std::string("system")));
+    omui::Signal<Value> face = omui::signal<Value>(Value(std::string("resting")));
+    omui::Signal<Value> dark = omui::signal<Value>(Value(false));
+    omui::Signal<Value> banner = omui::signal<Value>(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}));
+    omui::Signal<Value> question = omui::signal<Value>(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}).set("where", std::string{}));
+    omui::Signal<Value> mods = omui::signal<Value>(Value{}.set("ctrl", false).set("alt", false));
+    omui::Signal<Value> chosen_one = omui::signal<Value>(Value{}.set("name", std::string{}).set("about", std::string{}).set("runs", 0).set("versions", 0));
+    omui::Signal<Value> luban = omui::signal<Value>(Value{}.set("there", true).set("systems", 0).set("agents", 0).set("questions", 0).set("missing", 0).set("grants", 0).set("version", std::string{}));
+    omui::Signal<std::int64_t> turned = omui::signal<std::int64_t>(0);    // another when the terminal in front is another
+    bool glad = false;
+
+    explicit State(Options given) : options{std::move(given)} {
+        if (options.shell.empty()) options.shell = machine_shell();
+    }
+
+    void trouble(std::string what) {
+        std::println(std::cerr, "luban-os: {}", what);
+        troubles.push_back(std::move(what));
+    }
+    std::function<void(std::function<void()>)> posts() {
+        return [queue = &runtime->queue()](std::function<void()> what) { queue->post(std::move(what)); };
+    }
+
+    // ── terminals ──
+    Open* in_front() {
+        const auto found = std::ranges::find(open, front, [](const auto& each) { return each->id; });
+        return found == open.end() ? nullptr : found->get();
+    }
+    void open_terminal(std::string system, std::vector<std::string> argv = {}, std::string_view typed = {}) {
+        if (argv.empty()) {
+            if (system.empty()) argv = options.shell;
+            else if (options.luban) argv = {mcpplibs::os::fs::generic_utf8(*options.luban), "enter", system};
+            else return;
+        }
+        auto one = std::make_unique<Open>();
+        one->id = ++made;
+        one->system = std::move(system);
+        const auto program = mcpplibs::os::fs::from_utf8(argv.front());
+        one->called = mcpplibs::os::fs::generic_utf8(program.filename());
+        if (options.programs) {
+            openhal::terminal::Program starts{.argv = std::move(argv), .env = {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"}}, .cwd = {}};
+            if (const auto home = mcpplibs::os::env::get("HOME")) starts.cwd = *home;
+            auto terminal = Terminal::start(std::move(starts), size, posts(), [this, id = one->id] { changed(id); }, Palette::of(dark.peek().as_bool()));
+            if (!terminal) return trouble(std::format("no terminal: {}", terminal.error()));
+            one->terminal = std::move(*terminal);
+            if (!typed.empty()) one->terminal->type(typed);
+        }
+        front = one->id;
+        open.push_back(std::move(one));
+        sheet.set(Value(std::string{}));
+        turned.set(turned.peek() + 1);
+        shows_tabs();
+    }
+    void changed(std::int64_t id) {
+        const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
+        if (found == open.end()) return;
+        auto& one = **found;
+        // A program that ended well takes its tab with it; one that did not stays, so that what it said is read.
+        if (const auto ended = one.terminal->ended(); ended && !ended->signalled && ended->code == 0) return closes(id);
+        one.changes.set(one.changes.peek() + 1);
+        shows_tabs();
+    }
+    void closes(std::int64_t id) {
+        const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
+        if (found == open.end()) return;
+        const auto at = static_cast<std::size_t>(found - open.begin());
+        // Kept until the frame is over: the grid of this turn still reads its rows.
+        std::shared_ptr<Open> gone = std::move(*found);
+        open.erase(found);
+        if (front == id) front = open.empty() ? 0 : open[std::min(at, open.size() - 1)]->id;
+        runtime->queue().post([gone] {});
+        turned.set(turned.peek() + 1);
+        shows_tabs();
+    }
+    void shows_tabs() {
+        if (!runtime) return;
+        std::vector<Row> rows;
+        for (const auto& each : open) {
+            auto title = each->terminal ? each->terminal->title() : std::string{};
+            if (title.empty()) title = each->called;
+            rows.push_back({std::format("tab-{}", each->id), Value{}
+                                                                 .set("id", each->id)
+                                                                 .set("title", title)
+                                                                 .set("system", each->system)
+                                                                 .set("color", each->system.empty() ? std::string("#8a8f98") : colour_of(each->system))
+                                                                 .set("active", each->id == front)});
+        }
+        put("tabs", std::move(rows));
+    }
+    // What a person typed, or pressed, for the program in front; Ctrl and Alt of the key row held for the next.
+    void typed(std::string_view text) {
+        auto* const one = in_front();
+        if (!one || !one->terminal) return;
+        const bool ctrl = mods.peek().get("ctrl")->as_bool(), alt = mods.peek().get("alt")->as_bool();
+        if ((ctrl || alt) && text.size() == 1) one->terminal->key(text, true, ctrl, alt);
+        else one->terminal->type(text);
+        lets_go();
+    }
+    void pressed(std::string_view key, bool shift, bool ctrl, bool alt) {
+        auto* const one = in_front();
+        if (!one || !one->terminal) return;
+        one->terminal->key(key, shift, ctrl || mods.peek().get("ctrl")->as_bool(), alt || mods.peek().get("alt")->as_bool());
+        lets_go();
+    }
+    void lets_go() {
+        if (mods.peek().get("ctrl")->as_bool() || mods.peek().get("alt")->as_bool()) mods.set(Value{}.set("ctrl", false).set("alt", false));
+    }
+
+    // ── what luban says ──
+    void put(std::string_view name, std::vector<Row> rows) {
+        omui::Model& model = runtime->model(std::string(name));
+        if (std::ranges::equal(model.rows(), rows, [](const Row& one, const Row& other) { return one.key == other.key && one.fields == other.fields; })) return;
+        omui::batch([&] {
+            model.clear();
+            if (const auto kept = model.push(std::move(rows)); !kept) trouble(std::format("`{}`: {}", name, kept.error().text()));
+        });
+    }
+    void shows() {
+        if (!runtime) return;
+        const auto now = now_seconds();
+        const auto systems = system_rows(facts.systems, facts.runs, chosen);
+        const auto agents = agent_rows(facts.agents, facts.runs, facts.may);
+        const auto questions = question_rows(facts.may, now);
+        const auto missing = missing_rows(facts.setup);
+        put("systems", systems);
+        put("runs", run_rows(facts.runs, chosen, now));
+        put("generations", generation_rows(facts.history, now));
+        put("agents", agents);
+        put("questions", questions);
+        put("grants", grant_rows(facts.may, now));
+        put("abilities", missing);
+        std::string about;
+        std::int64_t runs = 0, versions = 0;
+        if (const auto* const all = facts.systems.get("systems"); all && all->list())
+            for (const auto& system : *all->list())
+                if (text_of(system, "name") == chosen) about = text_of(system, "title").empty() ? text_of(system, "edition") : text_of(system, "title");
+        for (const auto& row : systems)
+            if (text_of(row.fields, "name") == chosen) runs = int_of(row.fields, "runs");
+        if (const auto* const all = facts.history.get("generations"); all && all->list()) versions = static_cast<std::int64_t>(all->list()->size());
+        chosen_one.set(Value{}.set("name", chosen).set("about", about).set("runs", runs).set("versions", versions));
+        std::int64_t grants = 0;
+        if (const auto* const lasting = facts.may.get("lasting"); lasting && lasting->list()) grants = static_cast<std::int64_t>(lasting->list()->size());
+        luban.set(Value{}
+                      .set("there", options.luban.has_value())
+                      .set("systems", static_cast<std::int64_t>(systems.size()))
+                      .set("agents", static_cast<std::int64_t>(agents.size()))
+                      .set("questions", static_cast<std::int64_t>(questions.size()))
+                      .set("missing", static_cast<std::int64_t>(missing.size()))
+                      .set("grants", grants)
+                      .set("version", text_of(facts.version, "version")));
+        if (questions.empty()) banner.set(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}));
+        else banner.set(Value{}.set("question", int_of(questions.front().fields, "question")).set("title", text_of(questions.front().fields, "title")).set("what", text_of(questions.front().fields, "what")));
+        looks_like();
+    }
+    // The avatar's picture: what there is to say.
+    void looks_like() {
+        const bool waits = banner.peek().get("question")->as_int() > 0;
+        const Face now = !options.luban ? Face::asleep : waits ? Face::looking : glad ? Face::glad : Face::resting;
+        face.set(Value(std::string(face_name(now))));
+    }
+    void reads(std::vector<std::string> words, omui::Value Facts::* into) {
+        if (!client) return;
+        client->ask(std::move(words), [this, into](const Answer& answer) {
+            if (answer.refused()) return;
+            facts.*into = answer.data;
+            shows();
+        });
+    }
+    void reads_all() {
+        reads({"--version"}, &Facts::version);
+        reads({"setup", "--check"}, &Facts::setup);
+        reads_changes();
+    }
+    void reads_changes() {
+        reads({"ls"}, &Facts::systems);
+        reads({"ps"}, &Facts::runs);
+        reads({"agent"}, &Facts::agents);
+        reads({"may"}, &Facts::may);
+        if (!chosen.empty()) reads({"history", chosen}, &Facts::history);
+    }
+    void does(std::vector<std::string> words) {
+        if (!client) return;
+        client->ask(std::move(words), [this](const Answer& answer) {
+            if (answer.refused()) trouble(answer.why.empty() ? "luban refused" : answer.why);
+            reads_changes();
+        });
+    }
+    // The sheet's page; none closes it.
+    void go(std::string_view to) {
+        std::string named;
+        if (to == "home") named = "Luban OS";
+        else if (to == "system") named = chosen;
+        else if (to == "agents") named = omui::translate("os.agents", Value{});
+        else if (to == "settings") named = omui::translate("os.settings", Value{});
+        else if (to == "grants") named = omui::translate("os.permissions", Value{});
+        else if (to == "machine") named = omui::translate("os.machine", Value{});
+        else if (to == "question") named = omui::translate("os.permissions", Value{});
+        title.set(Value(std::move(named)));
+        sheet.set(Value(std::string(to)));
+        if (!to.empty()) reads_changes();
+    }
+    void back() {
+        const auto now = std::string(sheet.peek().as_string());
+        go(now == "grants" || now == "machine" ? "settings" : now == "system" || now == "agents" || now == "settings" ? "home" : "");
+    }
+    void asks_about(std::int64_t number) {
+        for (const auto& row : question_rows(facts.may, now_seconds()))
+            if (int_of(row.fields, "question") == number) {
+                question.set(row.fields);
+                return go("question");
+            }
+    }
+    void answers(std::int64_t number, std::string_view answer) {
+        does(answer_words(number, answer));
+        if (sheet.peek().as_string() == "question") go("");
+        if (answer == "deny" || !runtime) return;
+        glad = true;
+        looks_like();
+        runtime->after(kGladFor, [this] {
+            glad = false;
+            looks_like();
+        });
+    }
+    void appears(std::string_view as) {
+        if (as != "light" && as != "dark" && as != "system") return;
+        look.set(Value(std::string(as)));
+        if (!runtime) return;
+        if (as == "system") runtime->set_theme_by_preference([](bool preferred) { return brand_theme(preferred); });
+        else runtime->set_theme(brand_theme(as == "dark"));
+    }
+    void keeps_look() {
+        if (!options.kept) return;
+        std::error_code ignored;
+        std::filesystem::create_directories(options.kept->parent_path(), ignored);
+        std::ofstream(*options.kept) << look.peek().as_string() << '\n';
+    }
+    void drawn(bool is_dark) {
+        if (dark.peek().as_bool() == is_dark) return;
+        dark.set(Value(is_dark));
+        for (auto& each : open)
+            if (each->terminal) each->terminal->recolour(Palette::of(is_dark));
+    }
+    void choose(std::string name) {
+        chosen = std::move(name);
+        facts.history = Value{};
+        shows();
+        if (chosen.empty()) return;
+        go("system");
+        reads({"history", chosen}, &Facts::history);
+    }
+
+    // ── the views ──
+    void verbs() {
+        const auto verb = [&](std::string name, std::string summary, omui::Effect effect, std::vector<std::pair<std::string, std::string>> args, bool person, std::function<void(const Value&)> does_it) {
+            omui::VerbDesc what{.name = std::move(name), .summary = std::move(summary), .effect = effect, .answer = effect == omui::Effect::reversible || effect == omui::Effect::read ? "" : "what luban answered",
+                                .args = std::move(args), .person = person};
+            if (const auto added = runtime->verbs().add(std::move(what), [does_it = std::move(does_it)](const Value& given) -> omui::VerbResult { return does_it(given), Value{}; }); !added) trouble(added.error().text());
+        };
+        using enum omui::Effect;
+        verb("os.sheet", "Show a page of the sheet (home, system, agents, settings, grants, machine, question); none closes it", reversible, {{"to", "string"}}, false, [this](const Value& a) { go(text_of(a, "to")); });
+        verb("os.back", "Go one page back in the sheet", reversible, {}, false, [this](const Value&) { back(); });
+        verb("os.question", "Show what waits, with every answer there is", reversible, {{"question", "number"}}, false, [this](const Value& a) { asks_about(int_of(a, "question")); });
+        verb("os.appearance", "Choose how it looks: system, light or dark", reversible, {{"look", "string"}}, false, [this](const Value& a) {
+            appears(text_of(a, "look"));
+            keeps_look();
+        });
+        verb("os.tab.new", "Open a terminal, of a system or of this machine", reversible, {{"system", "string"}}, false, [this](const Value& a) { open_terminal(text_of(a, "system")); });
+        verb("os.tab.show", "Bring one terminal to the front", reversible, {{"id", "number"}}, false, [this](const Value& a) {
+            front = int_of(a, "id");
+            turned.set(turned.peek() + 1);
+            shows_tabs();
+        });
+        verb("os.tab.close", "Close a terminal and end its program", irreversible, {{"id", "number"}}, false, [this](const Value& a) { closes(int_of(a, "id")); });
+        verb("os.key", "Press a key of the row under the terminal", external, {{"key", "string"}}, true, [this](const Value& a) {
+            const auto key = text_of(a, "key");
+            if (key == "ctrl" || key == "alt") {
+                auto next = mods.peek();
+                next.set(key, !next.get(key)->as_bool());
+                mods.set(next);
+            } else if (key.size() == 1) {
+                typed(key);
+            } else {
+                pressed(key, false, false, false);
+            }
+        });
+        verb("os.system.choose", "Look at one system", reversible, {{"name", "string"}}, false, [this](const Value& a) { choose(text_of(a, "name")); });
+        // What luban asks about, luban asks: each of these is a command in a terminal, where it is read and answered.
+        verb("os.system.new", "Begin making a system: the command is typed, for its name", reversible, {}, false, [this](const Value&) { open_terminal("", {}, "luban new "); });
+        verb("os.system.remove", "Remove a system: luban says what would be lost and asks", reversible, {{"name", "string"}}, false, [this](const Value& a) {
+            if (options.luban) open_terminal("", {mcpplibs::os::fs::generic_utf8(*options.luban), "rm", text_of(a, "name")});
+        });
+        verb("os.system.back", "Go back one version of a system", reversible, {{"name", "string"}}, false, [this](const Value& a) {
+            if (options.luban) open_terminal("", {mcpplibs::os::fs::generic_utf8(*options.luban), "rollback", text_of(a, "name")});
+        });
+        verb("os.run.stop", "End a run, with all it started", irreversible, {{"run", "number"}}, false, [this](const Value& a) { does({"stop", std::to_string(int_of(a, "run"))}); });
+        verb("os.answer", "Answer what waits: once, 2h, always or deny", external, {{"question", "number"}, {"answer", "string"}}, true,
+             [this](const Value& a) { answers(int_of(a, "question"), text_of(a, "answer")); });
+        verb("os.revoke", "Take back what was let for longer", reversible, {{"word", "string"}}, true, [this](const Value& a) { does({"deny", text_of(a, "word")}); });
+    }
+    omui::viewdoc::View* view(std::string_view name) {
+        if (const auto found = views.find(std::string(name)); found != views.end()) return found->second.get();
+        const auto file = std::format("{}.ts", name);
+        const auto source = std::ranges::find(view_files, std::string_view(file), [](const auto& each) { return each.first; });
+        if (source == view_files.end()) return trouble(std::format("{}: no such view", file)), nullptr;
+        auto data = mlibs::ts::evaluate_source(source->second, "ui/" + file, omui::lang::ts::view_options());
+        if (!data) return trouble(data.error().text()), nullptr;
+        omui::viewdoc::LoadOptions load;
+        load.file = "ui/" + file;
+        load.provide = [this](std::string_view wanted) -> std::optional<omui::Signal<Value>> {
+            const std::map<std::string_view, omui::Signal<Value>> given{{"sheet", sheet}, {"title", title}, {"sheet_width", sheet_width}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
+                                                                        {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}};
+            const auto found = given.find(wanted);
+            return found == given.end() ? std::nullopt : std::optional{found->second};
+        };
+        auto loaded = omui::viewdoc::View::load(*runtime, data->json, std::move(load));
+        if (!loaded) {
+            for (const auto& each : loaded.error()) trouble(each.text("ui/" + file));
+            return nullptr;
+        }
+        auto& kept = views[std::string(name)];
+        kept = std::make_unique<omui::viewdoc::View>(std::move(*loaded));
+        if (name == "home") kept->slot("avatar", pictured(64));
+        return kept.get();
+    }
+    // The avatar at a size, another when what there is to say or the appearance is.
+    Element pictured(float size) {
+        return omui::dynamic([this, size]() -> std::vector<Element> { return {avatar(size, face_of(face.get().as_string()), dark.get().as_bool())}; });
+    }
+    std::vector<Element> one(std::string_view name) {
+        auto* const loaded = view(name);
+        return loaded ? std::vector<Element>{loaded->element()} : std::vector<Element>{};
+    }
+    Element screen() {
+        return omui::dynamic([this]() -> std::vector<Element> {
+            (void)turned.get();
+            auto* const open_one = in_front();
+            if (!open_one) return {omui::column({.id = "screen.none", .width = kWhole, .height = kWhole, .justify = "center", .align = "center"},
+                                                {omui::button({.id = "screen.new", .text = omui::translate("os.new_terminal", Value{}), .variant = omui::ButtonVariant::primary, .on_activated = [this] { open_terminal({}); }})})};
+            const auto source = open_one->terminal ? open_one->terminal->source() : std::static_pointer_cast<const omui::cells::Source>(open_one->shown);
+            omui::TextGridOptions with;
+            with.id = std::format("screen.{}", open_one->id);
+            with.label = omui::translate("os.terminal", Value{});
+            with.takes_input = true;
+            with.grow = 1;
+            with.revision = open_one->changes;
+            with.on_resized = [this](int columns, int rows) {
+                size = {static_cast<std::uint16_t>(std::clamp(columns, 2, 1000)), static_cast<std::uint16_t>(std::clamp(rows, 1, 1000))};
+                for (auto& each : open)
+                    if (each->terminal) each->terminal->resize(size);
+            };
+            with.on_key = [this](std::string key, std::string kind, std::vector<std::string> held, bool, bool writes) {
+                if (kind != "down" || writes) return;
+                const auto has = [&](std::string_view mod) { return std::ranges::contains(held, mod); };
+                pressed(key, has("shift"), has("ctrl"), has("alt"));
+            };
+            with.on_typed = [this](std::string text) { typed(text); };
+            with.on_pasted = [this](std::string text) {
+                if (auto* const now = in_front(); now && now->terminal) now->terminal->paste(text);
+            };
+            return {omui::text_grid(std::move(with), source)};
+        });
+    }
+    Element root() {
+        auto* const shell = view("shell");
+        auto* const sheet_view = view("sheet");
+        if (!shell || !sheet_view) return omui::text({.id = "broken", .text = troubles.empty() ? std::string("the interface does not read") : troubles.front()});
+        shell->slot("avatar", pictured(40));
+        shell->slot("screen", omui::column({.id = "terminal", .width = kWhole, .min_height = 0.0f, .padding = omui::Edges(8), .grow = 1.0f}, {screen()}));
+        shell->slot("keys", omui::dynamic([this] { return touch.get().as_bool() ? one("keys") : std::vector<Element>{}; }));
+        sheet_view->slot("page", omui::dynamic([this]() -> std::vector<Element> {
+            const auto shown = std::string(sheet.get().as_string());
+            return shown.empty() ? std::vector<Element>{} : one(shown);
+        }));
+        Element measure;
+        measure.id = "measure";
+        measure.type = &omui::component_type<Measured>();
+        measure.prop("width", omui::Source(Value(std::string("100%")))).prop("height", omui::Source(Value(1.0))).prop("pointer_events", omui::Source(Value(std::string("none"))));
+        measure.on("measured", [this](const Value& said) {
+                           if (const auto* const width = said.get("width")) {
+                               const auto now = width->as_double();
+                               narrow.set(Value(now < kNarrowBelow));
+                               sheet_width.set(Value(now < kNarrowBelow ? std::min<double>(kSheet, now - 40) : static_cast<double>(kSheet)));
+                           }
+                           if (const auto* const is = said.get("dark")) drawn(is->as_bool());
+                       });
+        return omui::stack({.id = "app", .width = kWhole, .height = kWhole}, {shell->element(), sheet_view->element(), std::move(measure)});
+    }
+    void starts(omui::Runtime& on) {
+        runtime = &on;
+        options.touch = options.touch || omui::current_platform() == omui::Platform::android;
+        touch.set(Value(options.touch));
+        if (options.kept)
+            if (std::ifstream file{*options.kept}; file) {
+                std::string as;
+                file >> as;
+                appears(as);
+            }
+        for (const auto name : {"tabs", "systems", "runs", "generations", "agents", "questions", "grants", "abilities"}) (void)on.model(name);
+        verbs();
+        shows();
+        if (options.luban) {
+            client = std::make_unique<Client>(*options.luban, posts());
+            reads_all();
+            client->watch([this] { reads_changes(); });
+        }
+        if (options.programs) open_terminal({});
+        else shows_tabs();
+    }
+    void ends() {
+        client.reset();
+        open.clear();
+        views.clear();
+        runtime = nullptr;
+    }
+};
+
+App::App(Options options) : state_{std::make_unique<State>(std::move(options))} {}
+App::~App() = default;
+
+omui::AppSpec App::spec() {
+    omui::AppSpec out;
+    out.id = "org.luban.os";
+    out.title = "Luban OS";
+    out.size = {1180, 760};
+    out.theme = brand_theme(false);
+    out.dark_theme = brand_theme(true);
+    out.view = [state = state_.get()] { return state->root(); };
+    out.setup = [state = state_.get()](omui::Runtime& runtime) { state->starts(runtime); };
+    out.teardown = [state = state_.get()](omui::Runtime&) { state->ends(); };
+    for (const auto& [file, text] : words_files) out.catalogs.emplace_back(std::string(file.substr(0, file.find('.'))), text);
+    return out;
+}
+
+void App::told(const Facts& facts, std::string_view chosen) {
+    state_->facts = facts;
+    state_->chosen = std::string(chosen);
+    state_->shows();
+}
+void App::go(std::string_view page) { state_->go(page); }
+Face App::face() const { return face_of(state_->face.peek().as_string()); }
+void App::shows(std::string_view title, std::string_view system, std::string_view bytes) {
+    auto one = std::make_unique<State::Open>();
+    one->id = ++state_->made;
+    one->system = std::string(system);
+    one->called = std::string(title);
+    one->shown = std::make_shared<omui::cells::Lines>(100);
+    for (const auto line : std::views::split(bytes, '\n')) one->shown->add(std::string_view(line.begin(), line.end()));
+    state_->front = one->id;
+    state_->open.push_back(std::move(one));
+    state_->turned.set(state_->turned.peek() + 1);
+    state_->shows_tabs();
+}
+std::size_t App::terminals() const { return state_->open.size(); }
+std::string App::screen() const {
+    const auto* const one = const_cast<State&>(*state_).in_front();
+    return one && one->terminal ? one->terminal->text() : std::string{};
+}
+const std::vector<std::string>& App::troubles() const { return state_->troubles; }
+
+}  // namespace luban::os

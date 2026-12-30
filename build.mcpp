@@ -1,0 +1,21 @@
+// The interface's views and words, carried in the program: on a phone there is no file beside it to read. And the
+// package of Android.
+import std;
+import mcpp;
+import mcpp.dist.apk;
+import omui.build.embed;
+
+int main() {
+    const bool views = omui::build::embed({.module = "luban.os", .ns = "luban::os", .dir = "ui", .suffix = ".ts", .tag = "view", .index = true});
+    const bool words = omui::build::embed({.module = "luban.os", .ns = "luban::os", .dir = "ui", .suffix = ".words.json", .tag = "words", .index = true});
+    if (!views || !words) return 1;
+    // Packed for Android, the platform's NativeActivity loading the application (a build that packs no APK does
+    // nothing here).
+    mcpp::dist::apk::options apk;
+    apk.target = "luban-os";
+    apk.application_id = "org.luban.os";
+    apk.label = "Luban OS";
+    apk.manifest_template = "shells/android/AndroidManifest.xml";
+    apk.resources = "shells/android/res";
+    return mcpp::dist::apk::generate(apk) ? 0 : 1;
+}

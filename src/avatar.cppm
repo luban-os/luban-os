@@ -1,0 +1,26 @@
+// The avatar: the brand's pixel picture of Mui's head (16 × 16), a vector square a cell, in a plain circle. It is
+// the application's logo, and it shows the state.
+export module luban.os:avatar;
+
+import std;
+import omui.view;
+
+export namespace luban::os {
+
+enum class Face { resting, looking, glad, asleep };
+
+[[nodiscard]] std::string_view face_name(Face face) noexcept;
+[[nodiscard]] Face face_of(std::string_view name) noexcept;
+
+// The squares of one letter of the picture as SVG path data, in cells: a run of a row is one rectangle.
+[[nodiscard]] std::string avatar_squares(Face face, char letter);
+
+// The picture in a circle of `size` points; `dark` takes the night colours.
+[[nodiscard]] omui::Element avatar(float size, Face face, bool dark);
+
+// The same as a standalone SVG of 100 × 100: the icon of the packages.
+[[nodiscard]] std::string avatar_svg(Face face = Face::resting);
+// … and as an Android vector drawable: the launcher's icon.
+[[nodiscard]] std::string avatar_drawable(Face face = Face::resting);
+
+}  // namespace luban::os

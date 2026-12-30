@@ -1,0 +1,20 @@
+{"$format": "messages@1", "messages": {"os": {
+  "just_now": "刚刚", "minutes_ago": "{$count :number} 分钟前", "hours_ago": "{$count :number} 小时前", "days_ago": "{$count :number} 天前",
+  "version": "第 {$number :number} 版", "waits_for_you": "在等你", "in_environment": "在 {$name} 中", "not_running": "没有运行",
+  "asks": "{$who} 请求许可", "question_detail": "{$verb} · 运行 {$run :number}", "you": "你", "until_later": "还剩 {$hours :number} 小时", "used": "{$when}用过",
+  "effect_read": "可以读", "effect_reversible": "可以做能撤回的事", "effect_irreversible": "可以做不能撤回的事", "effect_external": "可以访问外部",
+  "menu": "系统、Agent 与设置", "terminal": "终端", "new_terminal": "新建终端", "here": "本机", "open_in": "在 {$name} 中打开",
+  "close": "关闭", "back": "返回", "more": "更多",
+  "once": "这一次", "two_hours": "2 小时内", "always": "总是", "deny": "拒绝",
+  "systems": "系统", "new_system": "新建系统", "running_count": "{$count :number} 个在运行",
+  "summary": "{$systems :number} 个系统 · {$runs :number} 个 Agent",
+  "no_luban": "这台机器上没有 luban", "no_luban_why": "系统、Agent 与授权都由 luban 管理。安装：",
+  "no_systems": "还没有系统", "no_systems_why": "一个系统是一套独立的 Linux，有自己的软件包和版本。",
+  "enter": "打开终端", "running": "正在运行", "nothing_runs": "里面没有程序在运行", "stop": "停止",
+  "versions": "版本", "go_back": "回到上一版", "remove": "删除系统", "remove_why": "删掉它的软件包、版本和文件。luban 会先说明会失去什么，再询问。",
+  "agents": "Agent", "no_agents": "这里还没有登记名字的 Agent",
+  "settings": "设置", "permissions": "授权", "machine": "这台机器", "count": "{$count :number}", "lacks": "{$count :number} 项做不到",
+  "look": "外观", "look_system": "跟随系统", "look_light": "浅色", "look_dark": "深色",
+  "about_app": "Luban OS 0.1.0 · Apache-2.0", "about_luban": "luban {$version}",
+  "no_grants": "没有超过一次的授权", "take_back": "收回", "all_there": "luban 需要的都有"
+}}}

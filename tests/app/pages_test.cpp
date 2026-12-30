@@ -1,0 +1,154 @@
+// The application without a screen: told what luban answered, drawn wide and narrow, pressed as a person presses.
+// With LUBAN_PICTURES=DIR, it also writes pictures of itself there.
+import std;
+import mcpplibs.mtest;
+import mlibs.i18n;
+import mlibs.i18n.cldr;
+import omui;
+import omui.host.headless;
+import luban.os;
+
+namespace answers {
+luban::os::Facts facts(bool asks);    // answers.cpp
+}
+
+using namespace mcpplibs::mtest;
+using namespace luban::os;
+
+namespace {
+
+void speaks(const omui::AppSpec& spec, std::string_view tag) {
+    auto& languages = omui::languages();
+    languages.edit([](mlibs::i18n::Library& library) { mlibs::i18n::cldr::add_to(library); });
+    for (const auto& [name, text] : spec.catalogs)
+        if (const auto locale = mlibs::i18n::Locale::parse(name)) (void)languages.add_messages(*locale, text, name);
+    if (const auto locale = mlibs::i18n::Locale::parse(tag)) languages.request({*locale});
+}
+
+struct Shown {
+    App            app;
+    omui::AppSpec  spec;
+    omui::Headless host;
+
+    explicit Shown(omui::Size size, Options options = {.luban = "/nowhere/luban", .programs = false}, bool dark = false)
+        : app{std::move(options)}, spec{app.spec()}, host{{.size = size, .background = omui::Color::transparent(), .theme = brand_theme(dark)}} {
+        spec.components();
+        speaks(spec, "zh-Hans");
+        spec.setup(host.runtime());
+        host.mount("main", spec.view());
+        host.settle();
+    }
+    ~Shown() { spec.teardown(host.runtime()); }
+    void tells(const Facts& facts, std::string_view chosen = {}) {
+        app.told(facts, chosen);
+        host.settle();
+    }
+    void goes(std::string_view page) {
+        app.go(page);
+        host.settle();
+    }
+    bool sees(std::string_view id) const { return host.bounds(id).width > 0; }
+};
+
+constexpr omui::Size kWide{1180, 760}, kPhone{390, 844};
+
+}  // namespace
+
+UTest Pages__EveryPageReadsAndShowsWideAndNarrow{"Pages.EveryPageReadsAndShowsWideAndNarrow", tag{"pages"}, [] {
+    for (const auto size : {kWide, kPhone}) {
+        Shown shown{size};
+        shown.tells(answers::facts(true), "dev");
+        expect(!shown.sees("home.all")) << "it opens as the terminal";
+        expect(shown.sees("top.avatar") && shown.sees("top.new"));
+        for (const auto page : {"home", "system", "agents", "settings", "grants", "machine"}) {
+            shown.goes(page);
+            const auto id = std::format("{}.all", page);
+            expect(shown.sees(id)) << page << size.width;
+            const auto box = shown.host.bounds(id);
+            expect(box.x >= 0 && box.right() <= size.width) << std::format("{} at {}: {} … {}", page, size.width, box.x, box.right());
+        }
+        shown.goes("");
+        expect(!shown.sees("home.all"));
+        expect(shown.app.troubles().empty()) << (shown.app.troubles().empty() ? "" : shown.app.troubles().front());
+    }
+}};
+
+UTest Pages__TheAvatarOpensTheSheetAndEscapeClosesIt{"Pages.TheAvatarOpensTheSheetAndEscapeClosesIt", tag{"pages"}, [] {
+    Shown shown{kWide};
+    shown.tells(answers::facts(true));
+    expect(shown.host.click("top.avatar"));
+    shown.host.settle();
+    expect(shown.sees("home.all"));
+    shown.host.key(omui::Key::escape);
+    shown.host.settle();
+    expect(!shown.sees("home.all"));
+}};
+
+UTest Pages__ASystemsPageOpensATerminalInIt{"Pages.ASystemsPageOpensATerminalInIt", tag{"pages"}, [] {
+    Shown shown{kWide};
+    shown.tells(answers::facts(true));
+    shown.goes("home");
+    expect(shown.host.click("home.name"));    // the first system's row
+    shown.host.settle();
+    expect(shown.host.text("system.enter") == "打开终端") << shown.host.text("system.enter");
+    expect(shown.sees("system.remove"));
+    expect(shown.host.click("system.enter"));
+    shown.host.settle();
+    expect(shown.app.terminals() == 1u);
+    expect(!shown.sees("system.all")) << "the terminal is what is shown then";
+}};
+
+UTest Pages__TheAvatarShowsTheState{"Pages.TheAvatarShowsTheState", tag{"pages"}, [] {
+    Shown without{kWide, {.programs = false}};
+    expect(without.app.face() == Face::asleep);
+
+    Shown shown{kWide};
+    shown.tells(answers::facts(true));
+    expect(shown.app.face() == Face::looking && shown.sees("banner.once"));
+    expect(shown.host.click("banner.once"));
+    shown.host.settle(omui::seconds(0.2));
+    shown.app.told(answers::facts(false));
+    shown.host.step();
+    expect(shown.app.face() == Face::glad) << face_name(shown.app.face());
+    shown.host.advance(omui::seconds(2));
+    expect(shown.app.face() == Face::resting && !shown.sees("banner.once"));
+}};
+
+UTest Pages__APhoneHasTheKeysItsKeyboardLacks{"Pages.APhoneHasTheKeysItsKeyboardLacks", tag{"pages"}, [] {
+    Shown shown{kPhone, {.luban = "/nowhere/luban", .touch = true, .programs = false}};
+    expect(shown.sees("key.Tab") && shown.sees("key.ctrl") && shown.sees("key.PageDown"));
+    const auto last = shown.host.bounds("key.PageDown");
+    expect(last.right() <= kPhone.width && last.bottom() <= kPhone.height);
+    Shown wide{kWide};
+    expect(!wide.sees("key.Tab"));
+}};
+
+UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
+    const char* const at = std::getenv("LUBAN_PICTURES");
+    if (!at || !*at) return;
+    const std::filesystem::path dir{at};
+    std::filesystem::create_directories(dir);
+    const std::string said = "printf '\\033[32m$\\033[0m \\033[1m~\\033[0m luban ls\\n  \\033[36mdev\\033[0m    Ubuntu 24.04   2 版   1 个在运行\\n  \\033[36mwork\\033[0m   Arch Linux     1 版\\n\\033[32m$\\033[0m \\033[1m~\\033[0m '; sleep 30";
+    for (const bool dark : {false, true}) {
+        for (const auto [name, size] : {std::pair{"pc", kWide}, std::pair{"phone", kPhone}}) {
+            const bool phone = size.width < 720;
+            Shown shown{size, {.luban = "/nowhere/luban", .shell = {"/bin/sh", "-c", said}, .touch = phone}, dark};
+            (void)shown.host.wait([&] { return shown.app.screen().contains("work"); });
+            const auto save = [&](std::string_view what) {
+                shown.host.settle();
+                (void)shown.host.save_png(dir / std::format("{}-{}-{}.png", name, what, dark ? "dark" : "light"));
+            };
+            shown.tells(answers::facts(false), "dev");
+            save("terminal");
+            shown.tells(answers::facts(true), "dev");
+            save("asked");
+            shown.tells(answers::facts(false), "dev");
+            shown.goes("home");
+            save("home");
+            shown.goes("system");
+            save("system");
+            shown.goes("settings");
+            save("settings");
+        }
+    }
+}};

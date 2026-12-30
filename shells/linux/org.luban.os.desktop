@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Luban OS
+Comment=A terminal, with the systems, agents and permissions of this machine
+Comment[zh_CN]=终端，以及这台机器上的系统、Agent 与授权
+Exec=luban-os
+Icon=luban-os
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupWMClass=org.luban.os

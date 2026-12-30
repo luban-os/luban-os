@@ -1,0 +1,53 @@
+# Luban OS, the app: a terminal, with the systems, agents and permissions of a machine beside it. One interface, omui's;
+# on a desktop it links a program, on Android the library the platform's NativeActivity loads (`kind = "app"`).
+[package]
+namespace   = "luban"
+name        = "os"
+version     = "0.1.0"
+description = "Luban OS: a terminal, with the systems, agents and permissions of a machine beside it"
+license     = "Apache-2.0"
+repo        = "https://github.com/luban-os/luban-os"
+
+[targets.luban-os-interface]
+kind = "lib"
+
+[targets.luban-os]
+kind = "app"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+omui.sdk          = { git = "https://github.com/meng-engine/omui", rev = "4b935c19211f9347a245ebd20bea624a0b555739" }
+omui.ui.text_grid = { git = "https://github.com/meng-engine/omui", rev = "4b935c19211f9347a245ebd20bea624a0b555739" }
+omui.lang.ts      = { git = "https://github.com/meng-engine/omui", rev = "4b935c19211f9347a245ebd20bea624a0b555739" }
+mlibs.ts          = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }
+luban.term        = { git = "https://github.com/luban-os/base", rev = "0334d9d237f9c5747c38320b452c6e97b298fdcb" }  # a screen from a program's bytes
+openhal.terminal  = { git = "https://github.com/luban-os/ohal", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c" }  # a program on a terminal of its own
+mcpplibs.os       = "0.4.27"
+
+# Android, from API level 24; run through adb on the emulator or a phone.
+[target.x86_64-linux-android]
+min_api_level = 24
+runner = ["adb-run"]
+
+[target.aarch64-linux-android]
+min_api_level = 24
+runner = ["adb-run"]
+
+[target.'cfg(env = "android")'.runtime]
+libraries = ["android", "log"]
+
+[build-dependencies]
+omui.build   = { git = "https://github.com/meng-engine/omui", rev = "4b935c19211f9347a245ebd20bea624a0b555739", host-module = true }
+mcpp.plugins = { version = "0.20.0", features = ["dist-apk"], host-module = true }
+
+[test]
+programs = "directory"
+
+[dev-dependencies]
+mcpplibs.mtest     = "0.11.7"
+omui.host.headless = { git = "https://github.com/meng-engine/omui", rev = "4b935c19211f9347a245ebd20bea624a0b555739" }
+"mlibs.i18n"       = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }
+mlibs.i18n.cldr    = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }
