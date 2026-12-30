@@ -20,8 +20,9 @@ Android (10 and later): `mcpp pack --target aarch64-linux-android --pkg-format a
 package that carries `luban`, make its parts for that ABI with `tools/android-payload.sh` and set
 `LUBAN_ANDROID_PAYLOAD` to them.
 
-A computer's package with `luban` and `xlings` beside the application:
-`tools/desktop-package.sh <application> <luban release> <xlings release> <out.tar.gz>`.
+A computer's build and package (`mcpp pack`) carry `luban` and `xlings` beside the application; what the machine already
+has is used first. One file for Linux, macOS and Windows: `mcpp build --target x86_64-openkal` (or `aarch64-openkal`),
+run by `okrun` ([design §5](docs/design.md#one-file-for-every-system)).
 
 ## Layout
 

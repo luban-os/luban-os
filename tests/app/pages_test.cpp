@@ -383,3 +383,23 @@ UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
         }
     }
 }};
+
+// The title bar stays usable while a card is open: each of its items turns to its page. A card closed by Esc opens again.
+UTest Pages__TheBarTurnsTheCardFromPageToPage{"Pages.TheBarTurnsTheCardFromPageToPage", tag{"pages"}, [] {
+    Shown shown{kWide};
+    shown.tells(answers::facts(true), "dev");
+    const auto opens = [&](std::string_view item, std::string_view page) {
+        expect(fatal(shown.host.click(item))) << item;
+        shown.host.settle();
+        expect(shown.sees(std::format("{}.all", page))) << item;
+    };
+    opens("status.settings", "settings");
+    opens("status.agents", "agents");
+    opens("status.systems", "home");
+    opens("top.avatar", "home");
+    opens("status.settings", "settings");
+    shown.host.key(omui::Key::escape);
+    shown.host.settle();
+    expect(!shown.sees("settings.all"));
+    opens("status.agents", "agents");
+}};

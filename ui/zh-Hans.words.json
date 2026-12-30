@@ -7,6 +7,7 @@
   "floating": "Mui",
   "on_desktop": "退到后台时留在桌面上",
   "source": "软件源", "source_cn": "国内", "source_global": "国际",
+  "window_style": "窗口按钮", "window_unified": "各平台一致", "window_system": "系统样式",
   "colour_own": "靛蓝",
   "colour_cream": "米色",
   "colour_black_white": "黑白花",

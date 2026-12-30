@@ -3,11 +3,12 @@
 // a page further in has the way back.
 import { column, dialog, given, icon, row, run, scrollView, slot, text, toolButton, tr, view, when } from "openmui";
 
-const page = given("page", ""), title = given("title", ""), inner = given("inner", false);
+const carded = given("carded", false), page = given("page", ""), title = given("title", ""), inner = given("inner", false);
 const size = given("card_size", { width: 420, height: "auto", content: 560 });
 
 // (The dialog is the view itself: a box about it would lie over the terminal and take its presses.)
-export default view("card", dialog({ id: "card", open: page.ne(""), title, width: size.width, maxWidth: size.width, height: size.height, onClosed: run("os.page", { to: "" }) }, [
+// Not modal: the title bar stays usable while it is open, and another of its items turns to its page.
+export default view("card", dialog({ id: "card", modal: false, open: carded, title, width: size.width, maxWidth: size.width, height: size.height, onClosed: run("os.page", { to: "" }) }, [
   when(inner, row({ id: "card.backs", width: "100%", shrink: 0 }, [
     toolButton({ id: "card.back", label: tr("os.back"), height: 32, width: "auto", onActivated: run("os.back") }, [
       row({ id: "card.back.face", gap: 4, align: "center", paddingRight: 8 }, [

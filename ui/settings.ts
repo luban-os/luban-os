@@ -2,7 +2,7 @@
 import { column, given, icon, row, run, segmented, separator, slot, text, toggle, toolButton, tr, view, when, event } from "openmui";
 
 const luban = given("luban", {}), look = given("look", "system");
-const phone = given("phone", false), onDesktop = given("on_desktop", true), packageSource = given("package_source", "");
+const phone = given("phone", false), onDesktop = given("on_desktop", true), packageSource = given("package_source", ""), windowStyle = given("window_style", "unified");
 
 const entry = (id: string, glyph: string, title: string, note: unknown) => toolButton(
   { id: `settings.${id}`, label: tr(title), width: "100%", height: "auto", justify: "start", onActivated: run("os.page", { to: id }) },
@@ -23,6 +23,11 @@ export default view("settings", column({ id: "settings.all", width: "100%", gap:
     segmented({ id: "settings.look.choose", label: tr("os.look"), value: look, options: ["system", "light", "dark"],
       labels: [tr("os.look_system"), tr("os.look_light"), tr("os.look_dark")], onChanged: run("os.appearance", { look: event.value }) }),
   ]),
+  when(phone.eq(false), column({ id: "settings.window", gap: 8, paddingX: 10, paddingY: 6 }, [
+    text({ id: "settings.window.title", text: tr("os.window_style"), style: "label" }),
+    segmented({ id: "settings.window.choose", label: tr("os.window_style"), value: windowStyle, options: ["unified", "system"],
+      labels: [tr("os.window_unified"), tr("os.window_system")], onChanged: run("os.window_style", { style: event.value }) }),
+  ])),
   when(phone, column({ id: "settings.source", gap: 8, paddingX: 10, paddingY: 6 }, [
     text({ id: "settings.source.title", text: tr("os.source"), style: "label" }),
     segmented({ id: "settings.source.choose", label: tr("os.source"), value: packageSource, options: ["CN", "GLOBAL"],

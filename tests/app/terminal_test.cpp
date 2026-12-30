@@ -55,3 +55,37 @@ UTest Terminal__HowAProgramEndedIsSaid{"Terminal.HowAProgramEndedIsSaid", tag{"t
     expect(app.terminals() == 1u);
     spec.teardown(host.runtime());
 }};
+
+// The tabs stay where they are when another is shown: the place of its `×` is every tab's.
+UTest Terminal__TabsStayWhereTheyAre{"Terminal.TabsStayWhereTheyAre", tag{"terminal"}, [] {
+    App            app{{.device = {.shell = {"/bin/sh"}}, .programs = false}};
+    auto           spec = app.spec();
+    omui::Headless host{{.size = {800, 600}}};
+    spec.components();
+    spec.setup(host.runtime());
+    host.mount("main", spec.view());
+    std::shared_ptr<void> bar;
+    if (spec.bar) bar = spec.bar.frame(host.runtime(), spec.frame);
+    host.settle();
+    for (int i = 0; i < 2; ++i) {
+        (void)host.runtime().invoke("os.tab.new", {.args = omui::Value{}.set("system", std::string{})});
+        host.settle();
+    }
+    const auto paths = [&] {
+        std::vector<std::string> all;
+        host.runtime().walk([&](omui::NodeId node, int) {
+            if (const auto path = host.runtime().path(node); path.ends_with("tabs.title")) all.push_back(path);
+        });
+        return all;
+    }();
+    expect(fatal(paths.size() == 2u)) << paths.size();
+    const auto at = [&] { return std::pair{host.bounds(paths[0]), host.bounds(paths[1])}; };
+    const auto second_shown = at();    // the newest is in front
+    (void)host.runtime().invoke("os.tab.show", {.args = omui::Value{}.set("id", 1)});
+    host.settle();
+    const auto first_shown = at();
+    expect(first_shown.first.x == second_shown.first.x && first_shown.second.x == second_shown.second.x)
+        << std::format("{} {} then {} {}", second_shown.first.x, second_shown.second.x, first_shown.first.x, first_shown.second.x);
+    bar.reset();
+    spec.teardown(host.runtime());
+}};

@@ -14,6 +14,7 @@ struct Device {
     std::string                                                       prepare;  // shell lines before `luban` can be used; none: ready
     std::filesystem::path                                             ready;    // there once `prepare` has run
     std::vector<std::string>                                          sh;       // what runs `prepare`
+    std::vector<std::string>                                          install;  // without `sh`: what runs in a terminal first
     // Where a system's terminal is started: a directory of its own, empty — luban takes where it is started as the
     // project it is given, and one that holds luban's own files is refused with a notice. None: the home.
     std::filesystem::path                                             work;
@@ -25,6 +26,10 @@ struct Device {
 };
 
 [[nodiscard]] Device this_device();
+
+// An ok image's system makes no pseudo-terminal: the openhal-terminal beside it (in `beside`) does, on a router of this
+// process's own. Elsewhere there is nothing to do.
+void offers_terminals(const std::filesystem::path& beside);
 
 // A card mounted in a window over other applications: whether it is still open, and putting it away.
 struct Opened {
@@ -48,8 +53,9 @@ void               allow_floating();
 // Where a program looks names up is kept as the network is (a phone's changes under it).
 void follows_network();
 
-// What a computer's package carries beside the application, taken into `device`: its `luban` (luban/bin/luban), and
-// its xlings (xlings/bin/xlings), which is installed first where `home` has none — systems are made of its packages.
+// What a computer's build and package carry beside the application, taken into `device` where the machine has none of its
+// own: a `luban` (luban/bin/luban), and an xlings (xlings/bin/xlings), installed first where `home` has none — systems are
+// made of its packages.
 void carries(Device& device, const std::filesystem::path& beside, const std::filesystem::path& home);
 
 // A word as a shell reads it back.

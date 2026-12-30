@@ -103,6 +103,9 @@ struct App::State {
     std::map<std::string, std::unique_ptr<omui::viewdoc::View>> views;
 
     omui::Signal<Value> page = omui::signal<Value>(Value(std::string{}));     // the page of the card; none: closed
+    // Whether the card is open. Its own signal, which the card writes when it closes itself (Esc, a press elsewhere): a
+    // value computed from `page` would be replaced by that write, and the card would never open again.
+    omui::Signal<Value> carded = omui::signal<Value>(Value(false));
     omui::Signal<Value> title = omui::signal<Value>(Value(std::string{}));
     omui::Signal<Value> inner = omui::signal<Value>(Value(false));            // it has the way back
     omui::Signal<Value> card_size = omui::signal<Value>(Value{}.set("width", static_cast<double>(kCard)).set("height", std::string("auto")).set("content", 560.0));
@@ -114,6 +117,10 @@ struct App::State {
     float wide = 1180, high = 760;                                            // of the window
     omui::Signal<Value> touch = omui::signal<Value>(Value(false));
     omui::Signal<Value> look = omui::signal<Value>(Value(std::string("system")));
+    // The window's buttons: the same on every system ("unified"), or as this one has them ("system").
+    omui::Signal<Value>       window_style = omui::signal<Value>(Value(std::string("unified")));
+    omui::Signal<omui::WindowFrameControls> frame_controls = omui::signal<omui::WindowFrameControls>(omui::WindowFrameControls::end);
+    omui::Signal<omui::WindowFrameLook>     frame_look = omui::signal<omui::WindowFrameLook>(omui::WindowFrameLook::standard);
     omui::Signal<Value> face = omui::signal<Value>(Value(std::string("resting")));
     omui::Signal<Value> dark = omui::signal<Value>(Value(false));
     omui::Signal<Value> banner = omui::signal<Value>(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}));
@@ -127,8 +134,9 @@ struct App::State {
     omui::Signal<bool> selected = omui::signal<bool>(false);             // something is chosen in the terminal
     std::int64_t to_focus = 0;                                            // the terminal to be written to once shown
     bool        settled = false;    // the first terminal is where it belongs, or the person chose
-    bool        tried = false;      // the first system was asked for
+    bool        tried = false;      // a system was asked for
     std::string making;             // a system being made, to be entered once it is there
+    bool        installing = false;    // the first terminal installs what luban needs (Windows)
     std::string refused;            // why luban did not say which systems there are
     std::string last_system;        // entered last (kept)
     bool glad = false;
@@ -185,7 +193,7 @@ struct App::State {
         }
         front = to_focus = one->id;
         open.push_back(std::move(one));
-        page.set(Value(std::string{}));
+        turns_card({});
         turned.set(turned.peek() + 1);
         shows_tabs();
     }
@@ -319,23 +327,22 @@ struct App::State {
         return std::ranges::contains(names, last_system) ? last_system : names.front();
     }
     // Once luban has said which systems there are: the first terminal is in one — the one entered last, else the first.
-    // Where there has never been one, a `core` system is made and gone into: nothing is asked. A system asked for is
-    // entered once it is there.
+    // Where there is none, a `core` system is made and gone into: nothing is asked. A system asked for is entered once it
+    // is there, and only then is it the one entered last: a start closed before that makes it again.
     void settles(const std::vector<std::string>& names) {
         if (!options.programs) return;
-        if (!making.empty()) {
-            if (std::ranges::contains(names, making)) enters(std::exchange(making, {}));
-            return;
+        if (!making.empty() && std::ranges::contains(names, making)) {
+            if (options.device.sh.empty()) return enters(std::exchange(making, {}));
+            remembers(std::exchange(making, {}));    // (the terminal that made it goes into it by itself)
         }
+        if (!making.empty() && options.device.sh.empty()) return;
         if (names.empty()) {
-            if (first_time()) creates(std::string(kEdition));
+            if (!tried && !settled && (open.empty() || installing)) creates(std::string(kEdition));
             return;
         }
-        if (!std::exchange(settled, true) && open.empty()) enters(preferred(names));
+        if (!std::exchange(settled, true) && (open.empty() || installing)) enters(preferred(names));
         asks_to_float();  // over the terminal there is now
     }
-    // No system was ever entered here, none has been asked for, and nothing is open.
-    [[nodiscard]] bool first_time() const { return !tried && !settled && last_system.empty() && open.empty(); }
     // A terminal of a system, by a program run in it: nothing is said on the way in but the welcome.
     [[nodiscard]] std::vector<std::string> enter_words(const std::string& system) {
         return luban_words({"run", "--in", "system:" + system, "--", "sh", "-c", std::string(kEnter), "sh", welcome(system, true), welcome(system, false)});
@@ -362,9 +369,12 @@ struct App::State {
         }
         return out + "\r\n";
     }
-    void enters(std::string system) {
+    void remembers(const std::string& system) {
         keeps("system", system);
         last_system = system;
+    }
+    void enters(std::string system) {
+        remembers(system);
         open_terminal(std::move(system));
     }
     // A system of an edition, made and entered in a terminal, where what luban says and asks is read and answered.
@@ -376,8 +386,8 @@ struct App::State {
         const auto words = luban_words({"new", name, "--edition", edition});
         settled = tried = true;
         go("");
+        making = name;
         if (options.device.sh.empty()) {
-            making = name;
             open_terminal("", words);
             return;
         }
@@ -394,15 +404,14 @@ struct App::State {
         auto argv = options.device.sh;
         argv.push_back(options.device.prepare + then);
         settled = true;
-        keeps("system", system);
-        last_system = system;
         open_terminal(system, std::move(argv));
         await();
     }
     // Whether luban can be run: it is here, and what has to be done first is done.
     [[nodiscard]] bool usable() const {
         std::error_code ignored;
-        return !options.device.luban.empty() && (options.device.prepare.empty() || std::filesystem::exists(options.device.ready, ignored));
+        const bool waits = !options.device.prepare.empty() || !options.device.install.empty();
+        return !options.device.luban.empty() && (!waits || std::filesystem::exists(options.device.ready, ignored));
     }
     void begin() {
         if (client || !usable()) return;
@@ -467,6 +476,11 @@ struct App::State {
         size.set("content", static_cast<double>(all ? high : std::max(200.0f, high - 160)));
         card_size.set(std::move(size));
     }
+    void turns_card(std::string to) {
+        const bool open = !to.empty();
+        page.set(Value(std::move(to)));
+        carded.set(Value(open));
+    }
     // The card's page; none closes it.
     void go(std::string_view to) {
         closes_panel();
@@ -482,7 +496,7 @@ struct App::State {
         else if (to == "floating") named = omui::translate("os.floating", Value{});
         title.set(Value(std::move(named)));
         inner.set(Value(!to.empty() && to != "home" && to != "question" && to != "welcome" && to != "floating"));
-        page.set(Value(std::string(to)));
+        turns_card(std::string(to));
         sizes_card();
         if (!to.empty()) reads_changes();
     }
@@ -515,6 +529,17 @@ struct App::State {
         if (!runtime) return;
         if (as == "system") runtime->set_theme_by_preference([](bool preferred) { return brand_theme(preferred); });
         else runtime->set_theme(brand_theme(as == "dark"));
+        dresses_bar();
+    }
+    // The title bar's colours and the shown tab's, in the appearance chosen.
+    void dresses_bar() {
+        if (const auto as = look.peek().as_string(); as == "system") {
+            runtime->set_scope_by_preference("bar", [](bool preferred) { return bar_theme(preferred); });
+            runtime->set_scope_by_preference("tab", [](bool preferred) { return brand_theme(preferred); });
+        } else {
+            runtime->set_scope("bar", bar_theme(as == "dark"));
+            runtime->set_scope("tab", brand_theme(as == "dark"));
+        }
     }
     // Where packages come from: what the file says, which the first start writes.
     void reads_package_source() {
@@ -532,6 +557,12 @@ struct App::State {
             else trouble(answer.why.empty() ? std::format("xlings config --mirror {}: exit {}", from, answer.status) : answer.why);
             reads_package_source();
         });
+    }
+    void styles_window(std::string_view as) {
+        if (as != "unified" && as != "system") return;
+        window_style.set(Value(std::string(as)));
+        frame_controls.set(as == "system" ? omui::WindowFrameControls::system : omui::WindowFrameControls::end);
+        frame_look.set(as == "system" ? omui::WindowFrameLook::system : omui::WindowFrameLook::standard);
     }
     void keeps(std::string_view what, std::string_view value) {
         if (!options.kept) return;
@@ -569,6 +600,10 @@ struct App::State {
             if (const auto added = runtime->verbs().add(std::move(what), [does_it = std::move(does_it)](const Value& given) -> omui::VerbResult { return does_it(given), Value{}; }); !added) trouble(added.error().text());
         };
         using enum omui::Effect;
+        verb("os.window_style", "Choose the window's buttons: unified (the same on every system) or system (as this one has them)", reversible, {{"style", "string"}}, false, [this](const Value& a) {
+            styles_window(text_of(a, "style"));
+            keeps("window-style", window_style.peek().as_string());
+        });
         verb("os.page", "Show a page of the card (home, system, agents, settings, grants, machine, question); none closes it", reversible, {{"to", "string"}}, false, [this](const Value& a) { go(text_of(a, "to")); });
         verb("os.back", "Go one page back in the card", reversible, {}, false, [this](const Value&) { back(); });
         verb("os.colouring", "Choose how Mui is coloured", reversible, {{"name", "string"}}, false, [this](const Value& a) { coloured(text_of(a, "name")); });
@@ -632,9 +667,9 @@ struct App::State {
         omui::viewdoc::LoadOptions load;
         load.file = "ui/" + file;
         load.provide = [this](std::string_view wanted) -> std::optional<omui::Signal<Value>> {
-            const std::map<std::string_view, omui::Signal<Value>> given{{"page", page}, {"title", title}, {"inner", inner}, {"card_size", card_size}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
+            const std::map<std::string_view, omui::Signal<Value>> given{{"page", page}, {"carded", carded}, {"title", title}, {"inner", inner}, {"card_size", card_size}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
                                                                         {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}, {"panel_width", panel_width},
-                                                                        {"on_desktop", on_desktop}, {"phone", phone}, {"package_source", package_source},
+                                                                        {"on_desktop", on_desktop}, {"phone", phone}, {"package_source", package_source}, {"window_style", window_style},
                                                                         {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};
@@ -647,14 +682,15 @@ struct App::State {
         auto& kept = views[std::string(name)];
         kept = std::make_unique<omui::viewdoc::View>(std::move(*loaded));
         if (name == "home") kept->slot("avatar", pictured(64));
-        if (name == "bar") kept->slot("avatar", headed(24));
+        if (name == "bar") kept->slot("avatar", headed(24, true));    // (the bar is deep in either appearance)
         if (name == "settings") kept->slot("colours", swatches());
         if (name == "float") kept->slot("colours", swatches(floating.get()));
         return kept.get();
     }
-    Element headed(float size) {
-        return omui::dynamic([this, size]() -> std::vector<Element> {
-            return {avatar_head(size, face_of(face.get().as_string()), dark.get().as_bool(), colouring.get().as_string())};
+    // Mui's head at `size`; `deep`: on a deep ground, where her night colours are the ones that stand out.
+    Element headed(float size, bool deep = false) {
+        return omui::dynamic([this, size, deep]() -> std::vector<Element> {
+            return {avatar_head(size, face_of(face.get().as_string()), deep || dark.get().as_bool(), colouring.get().as_string())};
         });
     }
     void coloured(std::string name) {
@@ -891,6 +927,8 @@ struct App::State {
         if (options.touch)
             floating = std::make_unique<Floating>(on, [this] { return runtime->drawn_bounds(runtime->find("main/mui.home/mui")); });
         appears(read_kept("look"));
+        dresses_bar();
+        styles_window(read_kept("window-style"));
         if (const auto kept = read_kept("colouring"); !kept.empty()) coloured(kept);
         on_desktop.set(Value(read_kept("floating-desktop") != "off"));
         follows_network();
@@ -904,7 +942,11 @@ struct App::State {
         // done in a terminal, which goes into the system — not a question of which to make.
         // A first start where something is to be done before luban runs: the same terminal does it, and makes the
         // system — nothing is asked.
-        if (options.programs && !usable() && !options.device.luban.empty() && !options.device.sh.empty()) {
+        if (options.programs && !usable() && !options.device.install.empty()) {
+            installing = true;    // (what runs in this terminal does not make the start any less a first one)
+            open_terminal("", options.device.install);
+            await();
+        } else if (options.programs && !usable() && !options.device.luban.empty() && !options.device.sh.empty()) {
             if (!last_system.empty()) prepares_then(last_system, "exec " + joined(enter_words(last_system)));
             else creates(std::string(kEdition));
         }
@@ -939,6 +981,8 @@ omui::AppSpec App::spec() {
     if (!state_->options.touch) {
         out.bar = [state = state_.get()] { return state->bar(); };
         out.frame.title_bar = 40;
+        out.frame.controls = state_->frame_controls;
+        out.frame.look = state_->frame_look;
         out.frame.corners = omui::WindowFrameCorners::top;
         out.transparent_frame = true;
     }

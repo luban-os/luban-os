@@ -5,7 +5,29 @@ import mcpp;
 import mcpp.dist.apk;
 import omui.build.embed;
 
+// Every file under `from`, put beside the application under `to/`.
+void puts_beside(const std::filesystem::path& from, const std::string& to) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(from)) {
+        const std::filesystem::path relative = entry.path().lexically_relative(from);
+        // (The index's own records of a payload are not the program's.)
+        if (entry.is_directory() || relative.begin()->string().starts_with(".xpkg") || *relative.begin() == ".xlings-resolution.json") continue;
+        std::string under = to;
+        if (relative.has_parent_path()) under += "/" + relative.parent_path().generic_string();
+        mcpp::deploy(entry.path().string().c_str(), under.c_str());
+    }
+}
+
 int main() {
+    // A computer's build and package carry luban and xlings, so that nothing else has to be installed; what the machine
+    // has of them is used first (src/platform.cpp). Android's package carries its own parts (below).
+    if (std::string_view(mcpp::target_env()) != "android") {
+        // luban from the index; xlings as its release publishes it (packaging/index), one bundle for every system, with
+        // what `self install` needs beside it.
+        if (std::string_view(mcpp::xpkg_source("xim", "luban")) == "pending") return mcpp::xpkg_request("xim", "luban"), 0;
+        puts_beside(mcpp::xpkg_dir("xim", "luban"), "luban");
+        for (const auto& entry : std::filesystem::directory_iterator(mcpp::dep_dir("packaging.xlings-release")))
+            if (entry.is_directory() && entry.path().filename().string().starts_with("xlings-")) puts_beside(entry.path(), "xlings");
+    }
     const bool views = omui::build::embed({.module = "luban.os", .ns = "luban::os", .dir = "ui", .suffix = ".ts", .tag = "view", .index = true});
     const bool words = omui::build::embed({.module = "luban.os", .ns = "luban::os", .dir = "ui", .suffix = ".words.json", .tag = "words", .index = true});
     if (!views || !words) return 1;

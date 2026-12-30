@@ -24,11 +24,12 @@ const answer = (word: string, label: string, ground: string, ink: string) => too
   [text({ id: `ask.${word}.words`, text: tr(label), style: "caption", color: ink, wrap: false })],
 );
 
-export default view("bar", row({ id: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
+export default view("bar", row({ id: "bar", themeScope: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
   toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, onActivated: run("os.page", { to: "home" }) }, [slot("avatar")]),
-  scrollView({ id: "tabs", shrink: 1, minWidth: 0, height: 32, horizontal: true, vertical: false }, [
-    row({ id: "tabs.row", gap: 2, height: 32, align: "center" }, [
-      each(model("tabs"), (one) => row({ height: 28, align: "center", gap: 2, paddingRight: 3, radius: 8, background: select(one.active, "background", "transparent") }, [
+  // The tabs stand on the bar's foot; the one shown is the content's own ground (its scope `tab`), joined to what is below.
+  scrollView({ id: "tabs", shrink: 1, minWidth: 0, height: "100%", horizontal: true, vertical: false }, [
+    row({ id: "tabs.row", gap: 2, height: "100%", align: "end" }, [
+      each(model("tabs"), (one) => row({ height: 32, align: "center", gap: 2, paddingRight: 3, radii: [10, 10, 0, 0], themeScope: select(one.active, "tab", "bar"), background: select(one.active, "background", "transparent") }, [
         toolButton({ id: "tabs.show", label: one.title, height: 28, width: "auto", onActivated: run("os.tab.show", { id: one.id }) }, [
           row({ id: "tabs.face", gap: 7, align: "center", paddingX: 9 }, [
             box({ id: "tabs.dot", width: 7, height: 7, radius: 4, background: one.color }),
@@ -37,6 +38,8 @@ export default view("bar", row({ id: "bar", width: "100%", height: "100%", align
           ]),
         ]),
         when(one.active, toolButton({ id: "tabs.close", label: tr("os.close"), width: 22, height: 22, onActivated: run("os.tab.close", { id: one.id }) }, [icon({ id: "tabs.close.icon", name: "close", size: 11, color: "text_muted" })])),
+        // Its place is every tab's, so that showing another moves none.
+        when(one.active.eq(false), box({ id: "tabs.unclosed", width: 22, height: 22 })),
       ])),
     ]),
   ]),

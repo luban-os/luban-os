@@ -1,6 +1,7 @@
 // The rows the views are given, made of what luban answered.
 import std;
 import mcpplibs.mtest;
+import mcpplibs.os.platform;
 import omui.core;
 import omui.view;
 import luban.os;
@@ -80,23 +81,43 @@ UTest Model__WhatIsLetForLongerCanBeNamed{"Model.WhatIsLetForLongerCanBeNamed", 
 UTest Device__APackageCarriesLubanAndXlings{"Device.APackageCarriesLubanAndXlings", tag{"model"}, [] {
     const auto dir = std::filesystem::temp_directory_path() / std::format("luban-os-package-{}", std::chrono::steady_clock::now().time_since_epoch().count());
     const auto beside = dir / "package", home = dir / "home";
-    std::filesystem::create_directories(beside / "luban" / "bin");
-    std::filesystem::create_directories(beside / "xlings" / "bin");
+    const std::string exe = mcpplibs::os::is_windows ? ".exe" : "";
+    const auto file = [](const std::filesystem::path& at) {
+        std::filesystem::create_directories(at.parent_path());
+        std::ofstream(at) << "";
+    };
+    file(beside / "luban" / "bin" / ("luban" + exe));
+    file(beside / "xlings" / "bin" / ("xlings" + exe));
     std::filesystem::create_directories(home);
-    std::ofstream(beside / "luban" / "bin" / "luban") << "";
-    std::ofstream(beside / "xlings" / "bin" / "xlings") << "";
-    Device without{.luban = {"/usr/bin/luban"}};
-    carries(without, beside, home);
-    expect(without.luban.size() == 1 && without.luban.front().contains("package/luban/bin/luban")) << without.luban.front();
-    expect(without.prepare.contains("self install") && without.ready == home / ".xlings" / "bin" / "xlings") << without.prepare;
-    std::filesystem::create_directories(home / ".xlings" / "bin");
-    std::ofstream(home / ".xlings" / "bin" / "xlings") << "";
-    Device with{};
+    // The machine's own luban is used; it has no xlings, so the package's is installed.
+    Device has{.luban = {"/usr/bin/luban"}, .sh = {"/bin/sh", "-c"}};
+    carries(has, beside, home);
+    expect(has.luban.size() == 1 && has.luban.front() == "/usr/bin/luban") << has.luban.front();
+    expect(has.prepare.contains("self install") && has.ready == home / ".xlings" / "bin" / ("xlings" + exe)) << has.prepare;
+    // It has neither: both are the package's.
+    Device none{.sh = {"/bin/sh", "-c"}};
+    carries(none, beside, home);
+    expect(fatal(none.luban.size() == 1)) << "the package's luban";
+    expect(none.luban.front().contains("package/luban/bin/luban")) << none.luban.front();
+    expect(none.prepare.contains("self install")) << none.prepare;
+    // Without a shell that reads lines, what installs is run as it is.
+    Device shellless{};
+    carries(shellless, beside, home);
+    expect(shellless.prepare.empty() && shellless.install.size() > 2 && shellless.install.back() == "install");
+    // A macOS bundle keeps them among its resources.
+    file(dir / "Luban.app" / "Contents" / "Resources" / "luban" / "bin" / ("luban" + exe));
+    Device bundle{};
+    carries(bundle, dir / "Luban.app" / "Contents" / "MacOS", home);
+    expect(fatal(bundle.luban.size() == 1)) << "found among the resources";
+    expect(bundle.luban.front().contains("Contents/Resources/luban/bin/luban")) << bundle.luban.front();
+    // The machine has both: nothing of the package's is used.
+    file(home / ".xlings" / "bin" / ("xlings" + exe));
+    Device with{.luban = {"/usr/bin/luban"}, .sh = {"/bin/sh", "-c"}};
     carries(with, beside, home);
-    expect(with.prepare.empty()) << "the person's xlings is used";
+    expect(with.luban.front() == "/usr/bin/luban" && with.prepare.empty()) << "the person's are used";
     Device bare{};
     carries(bare, dir / "nowhere", home);
-    expect(bare.luban.empty() && bare.prepare.empty());
+    expect(bare.luban.empty() && bare.prepare.empty() && bare.install.empty());
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
 }};

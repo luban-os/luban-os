@@ -19,14 +19,15 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.sdk          = { git = "https://github.com/meng-engine/omui", rev = "05fa7d375bbd40da01bef4048af5c08ed962f696" }
-omui.ui.text_grid = { git = "https://github.com/meng-engine/omui", rev = "05fa7d375bbd40da01bef4048af5c08ed962f696" }
-omui.lang.ts      = { git = "https://github.com/meng-engine/omui", rev = "05fa7d375bbd40da01bef4048af5c08ed962f696" }
+omui.sdk          = { git = "https://github.com/meng-engine/omui", rev = "0247d0e256179839c05883234187dcf94c5ee6c4" }
+omui.ui.text_grid = { git = "https://github.com/meng-engine/omui", rev = "0247d0e256179839c05883234187dcf94c5ee6c4" }
+omui.lang.ts      = { git = "https://github.com/meng-engine/omui", rev = "0247d0e256179839c05883234187dcf94c5ee6c4" }
 mlibs.ts          = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }
 luban.term        = { git = "https://github.com/luban-os/base", rev = "845aefefdd2bb33f7aeaac041ab688c8220cbc6a" }  # a screen from a program's bytes
-openhal.terminal  = { git = "https://github.com/luban-os/ohal", rev = "6f1a7bbbb5e258d58eeabd40c597cd503a1b9160" }  # a program on a terminal of its own
+openhal.terminal  = { git = "https://github.com/luban-os/ohal", rev = "7954369a3053e3caab5a74258fd24563a83291eb" }  # a program on a terminal of its own
 mcpplibs.os       = "0.4.27"
 mlibs.text.fonts.mono = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }  # the terminal's monospace face
+mlibs.text.fonts.han  = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }  # Chinese, on any machine
 
 # How luban is started differs by where the application runs (src/platform/).
 [target.'cfg(not(env = "android"))'.build]
@@ -46,14 +47,53 @@ runner = ["adb-run"]
 
 # The phone's host; and openkal-linux with what an application's process needs (openkal-linux#21, until its release).
 [target.'cfg(env = "android")'.dependencies]
-omui.host.android     = { git = "https://github.com/meng-engine/omui", rev = "05fa7d375bbd40da01bef4048af5c08ed962f696" }
+omui.host.android     = { git = "https://github.com/meng-engine/omui", rev = "0247d0e256179839c05883234187dcf94c5ee6c4" }
 mcpplibs.openkal-linux = { git = "https://github.com/openkal-org/openkal-linux", rev = "3266e7101b1c726bb600d3ef6e5e976059c14e9e", override = true }
+
+# What a computer's build and package carry beside the application (build.mcpp): luban, and xlings' release bundle, which
+# the index has no package of (packaging/index).
+[indices]
+packaging = { path = "packaging/index" }
+
+[xlings.dependencies]
+"xim:luban" = { version = "2026.12.31.1", provision = "on-request" }
+
+[target.'cfg(not(env = "android"))'.dependencies]
+packaging.xlings-release = "2026.12.29.2"
+
+# A Linux build runs on the distributions people have (the default's glibc is newer than theirs; gcc 16 needs 2.38).
+[target.x86_64-linux-gnu]
+sysroot = "xim:glibc@2.39"
+
+[target.aarch64-linux-gnu]
+sysroot = "xim:glibc@2.39"
+
+# One image for Linux, macOS and Windows, run by okrun: no library of a system in it; its windows and its card are a
+# provider's (omui's docs/images.md).
+[target.'cfg(os = "openkal")'.build]
+sources = ["src/platform/image.cpp"]
+
+[target.'cfg(not(os = "openkal"))'.build]
+sources = ["src/platform/terminals.cpp"]
+
+# The router the image's terminals are offered on (openhal-terminal's looking side is openhal.terminal's).
+[target.'cfg(os = "openkal")'.dependencies]
+luban.xbus = { git = "https://github.com/luban-os/base.git", rev = "950350cad8ed496108ede47cab4dacafadd8d56d" }
+
+[target.'cfg(os = "openkal")']
+platform = "openkal-platform@0.34.5"
+
+[target.x86_64-openkal]
+toolchain = "llvm@23.1.3"
+
+[target.aarch64-openkal]
+toolchain = "llvm@23.1.3"
 
 [target.'cfg(env = "android")'.runtime]
 libraries = ["android", "log"]
 
 [build-dependencies]
-omui.build   = { git = "https://github.com/meng-engine/omui", rev = "05fa7d375bbd40da01bef4048af5c08ed962f696", host-module = true }
+omui.build   = { git = "https://github.com/meng-engine/omui", rev = "0247d0e256179839c05883234187dcf94c5ee6c4", host-module = true }
 mcpp.plugins = { version = "0.20.0", features = ["dist-apk"], host-module = true }
 
 [test]
@@ -61,6 +101,6 @@ programs = "directory"
 
 [dev-dependencies]
 mcpplibs.mtest     = "0.11.7"
-omui.host.headless = { git = "https://github.com/meng-engine/omui", rev = "05fa7d375bbd40da01bef4048af5c08ed962f696" }
+omui.host.headless = { git = "https://github.com/meng-engine/omui", rev = "0247d0e256179839c05883234187dcf94c5ee6c4" }
 "mlibs.i18n"       = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }
 mlibs.i18n.cldr    = { git = "https://github.com/meng-engine/mlibs", rev = "a41a60505eea6bf278fd30af7b561f7cfa485452" }

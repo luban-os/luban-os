@@ -112,6 +112,29 @@ UTest FirstStart__ACoreSystemIsMadeAndGoneInto{"FirstStart.ACoreSystemIsMadeAndG
         }
         expect(kept("floating-desktop") == "off" && kept("floating-asked") == "yes") << kept("floating-desktop");
     }
+    {
+        // A first start closed before its system was made (here, while installing): the next one makes it, as the first
+        // would have, and nothing is asked.
+        std::filesystem::remove(dir / "main");
+        const auto starts = [&](std::string prepare) {
+            return luban::os::Options{.device = {.luban = {"/bin/sh", (dir / "luban.sh").string()}, .prepare = std::move(prepare), .ready = dir / "installed", .sh = {"/bin/sh", "-c"}},
+                                      .kept = dir / "interrupted"};
+        };
+        const auto shows = [](const luban::os::Options& options, std::string_view words) {
+            App            app{options};
+            auto           spec = app.spec();
+            omui::Headless host{{.size = {900, 640}}};
+            spec.components();
+            spec.setup(host.runtime());
+            host.mount("main", spec.view());
+            const bool said = host.wait([&] { host.settle(); return app.screen().contains(words); });
+            expect(said) << app.screen();
+            expect(host.bounds("edition.core").width == 0.0f) << "nothing is asked";
+            spec.teardown(host.runtime());
+        };
+        shows(starts("printf 'installing\\n'\nsleep 30\n"), "installing");
+        shows(starts(": > '" + (dir / "installed").string() + "'\n"), "inside main (core)");
+    }
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
 }};

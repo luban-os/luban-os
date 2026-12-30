@@ -23,4 +23,13 @@ omui::Theme brand_theme(bool dark) {
     return theme;
 }
 
+omui::Theme bar_theme(bool dark) {
+    omui::Theme theme = brand_theme(true);    // light on deep
+    const auto set = [&](std::string_view token, std::uint32_t rgb) { theme.colors[std::string(token)] = omui::Color::hex(rgb); };
+    // `surface_variant` is the strip itself; the rest is what lies on it: hover, menus, the question's pill.
+    set("surface_variant", dark ? 0x312e81 : 0x1e1b4b), set("surface", dark ? 0x3d3a92 : 0x2c2960), set("surface_pressed", dark ? 0x4540a0 : 0x383477);
+    set("text", 0xf1f0ff), set("text_muted", 0xbab7e8), set("border", 0x3d3a92), set("border_strong", 0x524eae);
+    return theme;
+}
+
 }  // namespace luban::os

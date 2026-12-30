@@ -37,7 +37,7 @@ Phone                        Mui tapped                    Mui held
 
 | Page | What is in it |
 |---|---|
-| Title bar | Mui (opens the first card), terminal tabs, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons |
+| Title bar | Mui (opens the first card), terminal tabs, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons, at the end on every system, or where this system has them (a setting) |
 | Floating Mui (phone) | carried anywhere, left at the nearer side. Tapped, a menu above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings. Held still for 0.2 s, a ring begins, and 0.8 s later her own settings open: colouring, whether she stays on the home screen. A press that is carried draws no ring; one let go within 0.35 s is a tap, later while the ring runs it does nothing. Marked while an agent asks |
 | Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
 | `+` menu | a terminal of this machine, one in a system, a new system |
@@ -58,8 +58,8 @@ A terminal of the application is a terminal in a Luban system. It begins with a 
 | State | Main screen |
 |---|---|
 | there is no `luban` | what brings it, and this machine's terminal (a computer) |
-| there never was a system | a terminal that makes `core`, read as it goes, then entered |
-| making it failed, or all were removed | the editions: core (recommended), tiny, tiny-musl, agent-workspace |
+| there is no system at a start (the first one; one closed before its system was made; all removed before) | a terminal that makes `core`, read as it goes, then entered |
+| making it failed, or all were removed while the application runs | the editions: core (recommended), tiny, tiny-musl, agent-workspace |
 | `luban` refuses to list | its words, and the editions |
 | there is a system | a terminal in the one used last |
 | there was a system, and the package is another | a terminal in which the images are unpacked and `xlings` is put in again, which then enters that system |
@@ -120,7 +120,7 @@ With reduced motion the states still change; nothing travels.
 | Keys | none | Esc, Tab, Ctrl, Alt, arrows, paging |
 | Targets | 32 | 40 |
 
-On Android (10 and later) the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape, and with nothing to close it puts the application behind, where its terminals go on. A terminal just shown does not take the keyboard; a tap on it brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
+On Android (10 and later) the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape, and with nothing to close it puts the application behind, where its terminals go on. A terminal just shown does not take the keyboard; a tap on it brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono; it and Noto Sans SC, for Chinese on any machine, are carried with the application.
 
 Three more things on a phone are `omui.host.android`'s:
 
@@ -130,7 +130,22 @@ Three more things on a phone are `omui.host.android`'s:
 | Over the home screen | while the application is not seen, Mui stays over others: carried and left at a side, a tap comes back, a press held opens a card (colouring, leave the home screen): the application's own, in a window about the button, drawn a frame at a time, so it moves as it does within the application. On by default; it needs "display over other apps" allowed in the system's settings, asked once after the first system is there |
 | Network | the system's name servers are written anew when the network changes, without a restart |
 
-A computer's package carries `luban` and `xlings` beside the application (`tools/desktop-package.sh`); where the machine has no `xlings`, the first start installs it in the terminal.
+A computer's build and package (`mcpp pack`) carry `luban` and `xlings` (as its release publishes it, `packaging/index`) beside the application, so nothing else has to be installed. What the machine already has is used first; what it lacks is taken from there, and where it has no `xlings` the first start installs it in the terminal.
+
+### One file for every system
+
+Built for `x86_64-openkal` or `aarch64-openkal`, the application is an ok image: it links no library of a system, and
+`okrun` runs it on Linux, macOS and Windows. What a system is asked for is asked of a provider, each carried in `luban`'s
+package:
+
+| Asked for | Of |
+|---|---|
+| windows, input, the clipboard, input methods | `osal` and `openhal-display` |
+| the graphics card | `openhal-gpu`, through `mvulkan`; without one the CPU draws |
+| terminals | `openhal-terminal`, on a router the application runs while it does |
+
+Only `openhal-display` and `openhal-gpu` load the system's libraries. Not in an image yet: file choosers, the tray, the
+accessibility bridge (omui's opensal host is a preview).
 
 Android 12 and later allow 32 child processes to all applications together and end what is above. Where a program on a phone is ended by force, its terminal says how it ended and names this limit and what lifts it.
 
