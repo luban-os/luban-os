@@ -105,11 +105,13 @@ struct App::State {
     std::unique_ptr<Floating> floating;                                  // a phone's, in place of the title bar
     omui::Signal<bool> selected = omui::signal<bool>(false);             // something is chosen in the terminal
     std::int64_t to_focus = 0;                                            // the terminal to be written to once shown
+    bool        settled = false;    // the first terminal is where it belongs, or the person chose
+    std::string making;             // a system being made, to be entered once it is there
+    std::string refused;            // why luban did not say which systems there are
+    std::string last_system;        // entered last (kept)
     bool glad = false;
 
-    explicit State(Options given) : options{std::move(given)} {
-        if (options.shell.empty()) options.shell = machine_shell();
-    }
+    explicit State(Options given) : options{std::move(given)} {}
 
     void trouble(std::string what) {
         std::println(std::cerr, "luban-os: {}", what);
@@ -124,20 +126,31 @@ struct App::State {
         const auto found = std::ranges::find(open, front, [](const auto& each) { return each->id; });
         return found == open.end() ? nullptr : found->get();
     }
+    // The command that is luban here, with these words.
+    std::vector<std::string> luban_words(std::initializer_list<std::string> words) const {
+        std::vector<std::string> command = options.device.luban;
+        command.insert(command.end(), words);
+        return command;
+    }
+    // A terminal of a system (none: this machine's own), or of the command given.
     void open_terminal(std::string system, std::vector<std::string> argv = {}, std::string_view typed = {}) {
         if (argv.empty()) {
-            if (system.empty()) argv = options.shell;
-            else if (options.luban) argv = {mcpplibs::os::fs::generic_utf8(*options.luban), "enter", system};
-            else return;
+            if (system.empty()) argv = options.device.shell;
+            else if (!options.device.luban.empty()) argv = luban_words({"enter", system});
         }
+        if (argv.empty()) return;
         auto one = std::make_unique<Open>();
         one->id = ++made;
         one->system = std::move(system);
         const auto program = mcpplibs::os::fs::from_utf8(argv.front());
-        one->called = mcpplibs::os::fs::generic_utf8(program.filename());
+        one->called = one->system.empty() ? mcpplibs::os::fs::generic_utf8(program.filename()) : std::string("shell");
         if (options.programs) {
             openhal::terminal::Program starts{.argv = std::move(argv), .env = {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"}}, .cwd = {}};
             if (const auto home = mcpplibs::os::env::get("HOME")) starts.cwd = *home;
+            for (const auto& [name, value] : options.device.environment) {
+                if (value) starts.env.emplace_back(name, *value);
+                if (name == "HOME" && value) starts.cwd = *value;
+            }
             auto terminal = Terminal::start(std::move(starts), size, posts(), [this, id = one->id] { changed(id); }, Palette::of(dark.peek().as_bool()));
             if (!terminal) return trouble(std::format("no terminal: {}", terminal.error()));
             one->terminal = std::move(*terminal);
@@ -238,8 +251,15 @@ struct App::State {
         chosen_one.set(Value{}.set("name", chosen).set("about", about).set("runs", runs).set("versions", versions));
         std::int64_t grants = 0;
         if (const auto* const lasting = facts.may.get("lasting"); lasting && lasting->list()) grants = static_cast<std::int64_t>(lasting->list()->size());
+        std::vector<std::string> names;
+        for (const auto& row : systems) names.push_back(text_of(row.fields, "name"));
         luban.set(Value{}
-                      .set("there", options.luban.has_value())
+                      .set("there", usable())
+                      .set("carried", !options.device.luban.empty())
+                      .set("machine", !options.device.shell.empty())
+                      .set("known", known())
+                      .set("refused", refused)
+                      .set("home", names.empty() ? std::string{} : preferred(names))
                       .set("systems", static_cast<std::int64_t>(systems.size()))
                       .set("agents", static_cast<std::int64_t>(agents.size()))
                       .set("questions", static_cast<std::int64_t>(questions.size()))
@@ -249,17 +269,89 @@ struct App::State {
         if (questions.empty()) banner.set(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}));
         else banner.set(Value{}.set("question", int_of(questions.front().fields, "question")).set("title", text_of(questions.front().fields, "title")).set("what", text_of(questions.front().fields, "what")));
         looks_like();
+        if (known()) settles(names);
+    }
+    // ── systems ──
+    // Whether luban has said which systems there are.
+    [[nodiscard]] bool known() const { return facts.systems.get("systems") != nullptr; }
+    [[nodiscard]] std::string preferred(const std::vector<std::string>& names) const {
+        return std::ranges::contains(names, last_system) ? last_system : names.front();
+    }
+    // Once luban has said which systems there are: the first terminal is in one — the one entered last, else the first —;
+    // none: the welcome page asks which to make. A system asked for is entered once it is there.
+    void settles(const std::vector<std::string>& names) {
+        if (!options.programs) return;
+        if (!making.empty()) {
+            if (std::ranges::contains(names, making)) enters(std::exchange(making, {}));
+            return;
+        }
+        if (settled || names.empty()) return;
+        settled = true;
+        if (open.empty()) enters(preferred(names));
+    }
+    void enters(std::string system) {
+        keeps("system", system);
+        last_system = system;
+        open_terminal(std::move(system));
+    }
+    // A system of an edition, made and entered in a terminal, where what luban says and asks is read and answered.
+    void creates(const std::string& edition) {
+        if (options.device.luban.empty()) return;
+        std::string name = "main";
+        for (int i = 2; std::ranges::any_of(runtime->model("systems").rows(), [&](const Row& row) { return text_of(row.fields, "name") == name; }); ++i)
+            name = std::format("main{}", i);
+        const auto words = luban_words({"new", name, "--edition", edition});
+        settled = true;
+        go("");
+        if (options.device.sh.empty()) {
+            making = name;
+            open_terminal("", words);
+            return;
+        }
+        const auto joined = [](const std::vector<std::string>& command) {
+            std::string out;
+            for (const auto& word : command) out += (out.empty() ? "" : " ") + shell_word(word);
+            return out;
+        };
+        auto argv = options.device.sh;
+        argv.push_back(options.device.prepare + joined(words) + " && exec " + joined(luban_words({"enter", name})));
+        keeps("system", name);
+        last_system = name;
+        open_terminal(name, std::move(argv));
+        await();
+    }
+    // Whether luban can be run: it is here, and what has to be done first is done.
+    [[nodiscard]] bool usable() const {
+        std::error_code ignored;
+        return !options.device.luban.empty() && (options.device.prepare.empty() || std::filesystem::exists(options.device.ready, ignored));
+    }
+    void begin() {
+        if (client || !usable()) return;
+        client = std::make_unique<Client>(options.device.luban, options.device.environment, posts());
+        reads_all();
+        client->watch([this] { reads_changes(); });
+        shows();
+    }
+    // Begun once it can be: a phone's first start unpacks luban in its first terminal.
+    void await() {
+        if (client || !runtime || options.device.luban.empty()) return;
+        if (usable()) return begin();
+        runtime->after(omui::seconds(1), [this] { await(); });
     }
     // The avatar's picture: what there is to say.
     void looks_like() {
         const bool waits = banner.peek().get("question")->as_int() > 0;
-        const Face now = !options.luban ? Face::asleep : waits ? Face::looking : glad ? Face::glad : Face::resting;
+        const Face now = !usable() ? Face::asleep : waits ? Face::looking : glad ? Face::glad : Face::resting;
         face.set(Value(std::string(face_name(now))));
     }
     void reads(std::vector<std::string> words, omui::Value Facts::* into) {
         if (!client) return;
         client->ask(std::move(words), [this, into](const Answer& answer) {
-            if (answer.refused()) return;
+            if (into == &Facts::systems) refused = !answer.refused() ? std::string{} : answer.why.empty() ? std::string("luban did not answer") : answer.why;
+            if (answer.refused()) {
+                if (into == &Facts::systems) shows(), turned.set(turned.peek() + 1);
+                return;
+            }
             facts.*into = answer.data;
             shows();
         });
@@ -294,6 +386,7 @@ struct App::State {
         else if (to == "grants") named = omui::translate("os.permissions", Value{});
         else if (to == "machine") named = omui::translate("os.machine", Value{});
         else if (to == "question") named = omui::translate("os.permissions", Value{});
+        else if (to == "welcome") named = omui::translate("os.new_system", Value{});
         title.set(Value(std::move(named)));
         sheet.set(Value(std::string(to)));
         if (!to.empty()) reads_changes();
@@ -328,11 +421,17 @@ struct App::State {
         if (as == "system") runtime->set_theme_by_preference([](bool preferred) { return brand_theme(preferred); });
         else runtime->set_theme(brand_theme(as == "dark"));
     }
-    void keeps_look() {
+    void keeps(std::string_view what, std::string_view value) {
         if (!options.kept) return;
         std::error_code ignored;
-        std::filesystem::create_directories(options.kept->parent_path(), ignored);
-        std::ofstream(*options.kept) << look.peek().as_string() << '\n';
+        std::filesystem::create_directories(*options.kept, ignored);
+        std::ofstream(*options.kept / what) << value << '\n';
+    }
+    [[nodiscard]] std::string read_kept(std::string_view what) const {
+        std::string value;
+        if (options.kept)
+            if (std::ifstream file{*options.kept / what}; file) std::getline(file, value);
+        return value;
     }
     void drawn(bool is_dark) {
         if (dark.peek().as_bool() == is_dark) return;
@@ -362,11 +461,12 @@ struct App::State {
         verb("os.question", "Show what waits, with every answer there is", reversible, {{"question", "number"}}, false, [this](const Value& a) { asks_about(int_of(a, "question")); });
         verb("os.appearance", "Choose how it looks: system, light or dark", reversible, {{"look", "string"}}, false, [this](const Value& a) {
             appears(text_of(a, "look"));
-            keeps_look();
+            keeps("look", look.peek().as_string());
         });
         verb("os.tab.new", "Open a terminal, of a system or of this machine", reversible, {{"system", "string"}}, false, [this](const Value& a) {
             closes_panel();
-            open_terminal(text_of(a, "system"));
+            if (const auto system = text_of(a, "system"); system.empty()) open_terminal("");
+            else enters(system);
         });
         verb("os.tab.show", "Bring one terminal to the front", reversible, {{"id", "number"}}, false, [this](const Value& a) {
             closes_panel();
@@ -389,12 +489,14 @@ struct App::State {
         });
         verb("os.system.choose", "Look at one system", reversible, {{"name", "string"}}, false, [this](const Value& a) { choose(text_of(a, "name")); });
         // What luban asks about, luban asks: each of these is a command in a terminal, where it is read and answered.
-        verb("os.system.new", "Begin making a system: the command is typed, for its name", reversible, {}, false, [this](const Value&) { open_terminal("", {}, "luban new "); });
+        verb("os.system.new", "Show the editions a system can be made of", reversible, {}, false, [this](const Value&) { go("welcome"); });
+        verb("os.system.create", "Make a system of an edition and open a terminal in it", reversible, {{"edition", "string"}}, true,
+             [this](const Value& a) { creates(text_of(a, "edition")); });
         verb("os.system.remove", "Remove a system: luban says what would be lost and asks", reversible, {{"name", "string"}}, false, [this](const Value& a) {
-            if (options.luban) open_terminal("", {mcpplibs::os::fs::generic_utf8(*options.luban), "rm", text_of(a, "name")});
+            if (usable()) open_terminal("", luban_words({"rm", text_of(a, "name")}));
         });
         verb("os.system.back", "Go back one version of a system", reversible, {{"name", "string"}}, false, [this](const Value& a) {
-            if (options.luban) open_terminal("", {mcpplibs::os::fs::generic_utf8(*options.luban), "rollback", text_of(a, "name")});
+            if (usable()) open_terminal("", luban_words({"rollback", text_of(a, "name")}));
         });
         verb("os.run.stop", "End a run, with all it started", irreversible, {{"run", "number"}}, false, [this](const Value& a) { does({"stop", std::to_string(int_of(a, "run"))}); });
         verb("os.answer", "Answer what waits: once, 2h, always or deny", external, {{"question", "number"}, {"answer", "string"}}, true,
@@ -458,8 +560,17 @@ struct App::State {
         return omui::dynamic([this]() -> std::vector<Element> {
             (void)turned.get();
             auto* const open_one = in_front();
-            if (!open_one) return {omui::column({.id = "screen.none", .width = kWhole, .height = kWhole, .justify = "center", .align = "center"},
-                                                {omui::button({.id = "screen.new", .text = omui::translate("os.new_terminal", Value{}), .variant = omui::ButtonVariant::primary, .on_activated = [this] { open_terminal({}); }})})};
+            if (!open_one) {
+                const auto& about = luban.get();
+                // No system to be in yet: which to make is asked. (What luban has not said is not asked about.)
+                const bool none = about.get("systems")->as_int() == 0;
+                const bool silent = !about.get("refused")->as_string().empty();
+                if (!usable() || silent || (about.get("known")->as_bool() && none)) return one("welcome");
+                if (!about.get("known")->as_bool()) return {};
+                return {omui::column({.id = "screen.none", .width = kWhole, .height = kWhole, .justify = "center", .align = "center"},
+                                     {omui::button({.id = "screen.new", .text = omui::translate("os.new_terminal", Value{}), .variant = omui::ButtonVariant::primary,
+                                                    .on_activated = [this] { enters(std::string(luban.peek().get("home")->as_string())); }})})};
+            }
             const auto source = open_one->terminal ? open_one->terminal->source() : std::static_pointer_cast<const omui::cells::Source>(open_one->shown);
             omui::TextGridOptions with;
             with.id = std::format("screen.{}", open_one->id);
@@ -517,7 +628,11 @@ struct App::State {
         auto* const sheet_view = view("sheet");
         if (!shell || !sheet_view) return omui::text({.id = "broken", .text = troubles.empty() ? std::string("the interface does not read") : troubles.front()});
         shell->slot("screen", omui::column({.id = "terminal", .width = kWhole, .min_height = 0.0f, .padding = omui::Edges(8), .grow = 1.0f}, {screen()}));
-        shell->slot("keys", omui::dynamic([this] { return touch.get().as_bool() ? one("keys") : std::vector<Element>{}; }));
+        // The keys a phone lacks, under a terminal (none: nothing to type into).
+        shell->slot("keys", omui::dynamic([this] {
+            (void)turned.get();
+            return touch.get().as_bool() && in_front() ? one("keys") : std::vector<Element>{};
+        }));
         sheet_view->slot("page", omui::dynamic([this]() -> std::vector<Element> {
             const auto shown = std::string(sheet.get().as_string());
             return shown.empty() ? std::vector<Element>{} : one(shown);
@@ -554,22 +669,13 @@ struct App::State {
         touch.set(Value(options.touch));
         if (options.touch)
             floating = std::make_unique<Floating>(posts(), [this] { return runtime->drawn_bounds(runtime->find("main/mui")); });
-        if (options.kept)
-            if (std::ifstream file{*options.kept}; file) {
-                std::string as;
-                file >> as;
-                appears(as);
-            }
+        appears(read_kept("look"));
+        last_system = read_kept("system");
         for (const auto name : {"tabs", "systems", "runs", "generations", "agents", "questions", "grants", "abilities"}) (void)on.model(name);
         verbs();
         shows();
-        if (options.luban) {
-            client = std::make_unique<Client>(*options.luban, posts());
-            reads_all();
-            client->watch([this] { reads_changes(); });
-        }
-        if (options.programs) open_terminal({});
-        else shows_tabs();
+        begin();
+        shows_tabs();
     }
     void ends() {
         floating.reset();
@@ -580,7 +686,10 @@ struct App::State {
     }
 };
 
-App::App(Options options) : state_{std::make_unique<State>(std::move(options))} {}
+App::App(Options options) {
+    options.touch = options.touch || options.device.phone;
+    state_ = std::make_unique<State>(std::move(options));
+}
 App::~App() = default;
 
 omui::AppSpec App::spec() {

@@ -38,12 +38,18 @@ export default view("panel", column({ id: "panel", width, gap: 2, padding: 4 }, 
     ]),
   ])),
   each(model("tabs"), terminal),
-  toolButton({ id: "new.here", label: tr("os.new_terminal"), width: "100%", height: 40, justify: "start", focusable: false, onActivated: run("os.tab.new", { system: "" }) }, [
+  when(luban.home.ne(""), toolButton({ id: "new.shell", label: tr("os.new_terminal"), width: "100%", height: 40, justify: "start", focusable: false, onActivated: run("os.tab.new", { system: luban.home }) }, [
+    row({ id: "new.shell.face", gap: 9, align: "center", paddingX: 10 }, [
+      icon({ id: "new.shell.icon", name: "plus", size: 14, color: "text_muted" }),
+      text({ id: "new.shell.words", text: tr("os.new_terminal"), style: "label" }),
+    ]),
+  ])),
+  when(luban.machine, toolButton({ id: "new.here", label: tr("os.this_machine"), width: "100%", height: 40, justify: "start", focusable: false, onActivated: run("os.tab.new", { system: "" }) }, [
     row({ id: "new.here.face", gap: 9, align: "center", paddingX: 10 }, [
       icon({ id: "new.here.icon", name: "plus", size: 14, color: "text_muted" }),
-      text({ id: "new.here.words", text: tr("os.new_terminal"), style: "label" }),
+      text({ id: "new.here.words", text: tr("os.this_machine"), style: "label" }),
     ]),
-  ]),
+  ])),
   each(model("systems"), (system) => toolButton({ label: system.name, width: "100%", height: 40, justify: "start", focusable: false, onActivated: run("os.tab.new", { system: system.name }) }, [
     row({ id: "new.face", gap: 9, align: "center", paddingX: 10 }, [
       icon({ id: "new.icon", name: "box", size: 14, color: "text_muted" }),

@@ -51,6 +51,19 @@ Phone                             Mui tapped
 
 A question never changes the main screen's layout. In a wide window its status item offers "once", "no" and "more"; a narrow one says that something is asked and opens the question's page; on a phone Mui is marked, and the panel it drops answers.
 
+### First start
+
+A terminal of the application is a terminal in a Luban system; where there is none yet, the main screen asks which to make. On a computer a terminal of the machine itself can be opened instead; a phone offers none.
+
+| State | Main screen |
+|---|---|
+| no system | the editions: core (recommended), tiny, tiny-musl, agent-workspace |
+| an edition chosen | a terminal in which `luban new` runs and is read, then the system is entered |
+| `luban` refuses to list | its words, and the editions |
+| there is a system | a terminal in the one used last |
+
+On a phone the package carries `luban`: its runner and terminal maker as native libraries, its images as an asset. The first start unpacks the images and installs `xlings` in the same terminal, so that what takes time is seen; later starts skip both. A package built without them says that it has no `luban`.
+
 ## 3. Texture
 
 | Item | Rule |
@@ -98,7 +111,7 @@ With reduced motion the states still change; nothing travels.
 | Keys | none | Esc, Tab, Ctrl, Alt, arrows, paging |
 | Targets | 32 | 40 |
 
-On Android the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape. A tap on the terminal brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
+On Android (10 and later) the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape. A terminal just shown does not take the keyboard; a tap on it brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
 
 ## 6. With luban
 
@@ -123,7 +136,7 @@ These are targets and have not been measured.
 
 | Stage | Content |
 |---|---|
-| 1 | terminal as the main screen, the sheet's pages, the question bar, Mui, light and dark, both layouts, packages for Linux and Android |
+| 1 | terminal as the main screen, the choice of an edition at the first start, the sheet's pages, the question bar, Mui, light and dark, both layouts, packages for Linux and Android, `luban` carried on Android |
 | 2 | composing input methods on Android (Chinese and others); a notification when an agent asks |
 | 3 | terminals that go on after the application closes (through `openhal-terminal`); split, find, type size |
 | 4 | the `luban` of another machine over the network |

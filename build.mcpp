@@ -17,5 +17,13 @@ int main() {
     apk.label = "Luban OS";
     apk.manifest_template = "shells/android/AndroidManifest.xml";
     apk.resources = "shells/android/res";
+    // luban, carried: its runner and terminal maker (luban.aar) and its images (assets), as tools/android-payload.sh
+    // makes them. Without it the package holds the interface alone and says it has no luban.
+    mcpp::rerun_if_env_changed("LUBAN_ANDROID_PAYLOAD");
+    if (const char* const at = std::getenv("LUBAN_ANDROID_PAYLOAD"); at && *at) {
+        const std::filesystem::path payload{at};
+        apk.aars = {(payload / "luban.aar").string()};
+        apk.libraries = {{.assets = (payload / "assets").string()}};
+    }
     return mcpp::dist::apk::generate(apk) ? 0 : 1;
 }

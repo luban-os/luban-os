@@ -20,8 +20,10 @@ std::optional<std::filesystem::path> find_luban();
 
 class Client {
 public:
+    // `luban` is the command that is luban (on a phone, the runner and its image), started with `environment`.
     // Answers are given by `posts`, which hands a function to the interface's thread; it may be called from any.
-    Client(std::filesystem::path program, std::function<void(std::function<void()>)> posts);
+    Client(std::vector<std::string> luban, std::vector<std::pair<std::string, std::optional<std::string>>> environment,
+           std::function<void(std::function<void()>)> posts);
     ~Client();
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;

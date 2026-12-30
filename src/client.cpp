@@ -20,7 +20,8 @@ std::optional<std::filesystem::path> find_luban() {
 }
 
 struct Client::State {
-    std::filesystem::path                      program;
+    std::vector<std::string>                                        command;    // that is luban
+    std::vector<std::pair<std::string, std::optional<std::string>>> environment;
     std::function<void(std::function<void()>)> posts;
     std::atomic<bool>                          gone { false };
     std::mutex                                 guard;    // of what waits to be asked
@@ -29,10 +30,16 @@ struct Client::State {
     std::shared_ptr<void>                      alive = std::make_shared<char>();    // while the client is
     std::jthread                               asks, watches;    // one each: what is asked is asked in turn
 
-    Answer run(const std::vector<std::string>& words) const {
+    process::spawn_options starting(const std::vector<std::string>& words) const {
         process::spawn_options options;
-        options.program = program;
-        options.args = words;
+        options.program = mcpplibs::os::fs::from_utf8(command.front());
+        options.args.assign(command.begin() + 1, command.end());
+        options.args.append_range(words);
+        options.env = environment;
+        return options;
+    }
+    Answer run(const std::vector<std::string>& words) const {
+        process::spawn_options options = starting(words);
         options.in = process::stdio::null;
         options.err = process::stdio::null;    // what a person would be told beside it: not to be parsed
         const auto ran = process::run(options);
@@ -46,9 +53,11 @@ struct Client::State {
     }
 };
 
-Client::Client(std::filesystem::path program, std::function<void(std::function<void()>)> posts)
+Client::Client(std::vector<std::string> luban, std::vector<std::pair<std::string, std::optional<std::string>>> environment,
+               std::function<void(std::function<void()>)> posts)
     : state_{std::make_shared<State>()} {
-    state_->program = std::move(program);
+    state_->command = std::move(luban);
+    state_->environment = std::move(environment);
     state_->posts = std::move(posts);
     state_->asks = std::jthread([state = state_.get()] {
         while (true) {
@@ -96,9 +105,7 @@ void Client::watch(std::function<void()> happened) {
         std::int64_t last = 0;
         bool         first = true;
         while (!state->gone) {
-            process::spawn_options options;
-            options.program = state->program;
-            options.args = {"--json", "events", "--wait", "--since", std::to_string(last)};
+            process::spawn_options options = state->starting({"--json", "events", "--wait", "--since", std::to_string(last)});
             options.in = process::stdio::null;
             options.err = process::stdio::null;
             options.own_unit = true;

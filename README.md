@@ -16,8 +16,8 @@ mcpp test               # without a screen
 
 Without a window, for a picture: `mcpp run -- --headless --png out.png --size 1180x760 [--dark]`.
 
-Android (API 24 and later): `mcpp build --target x86_64-linux-android`. The soft keyboard is not supported yet; see the
-design's §5.
+Android (10 and later): `mcpp pack --target x86_64-linux-android --pkg-format apk`. For a package that carries
+`luban`, make its parts with `tools/android-payload.sh` and set `LUBAN_ANDROID_PAYLOAD` to them.
 
 ## Layout
 

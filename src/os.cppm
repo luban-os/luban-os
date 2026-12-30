@@ -8,4 +8,5 @@ export import :terminal;
 export import :app;
 export import :avatar;
 export import :floating;
+export import :platform;
 export import :theme;

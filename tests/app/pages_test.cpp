@@ -31,7 +31,7 @@ struct Shown {
     omui::Headless        host;
     std::shared_ptr<void> bar;    // the title bar, mounted as a window would (first to go)
 
-    explicit Shown(omui::Size size, Options options = {.luban = "/nowhere/luban", .programs = false}, bool dark = false)
+    explicit Shown(omui::Size size, Options options = {.device = {.luban = {"/nowhere/luban"}}, .programs = false}, bool dark = false)
         : app{std::move(options)}, spec{app.spec()}, host{{.size = size, .background = omui::Color::transparent(), .theme = brand_theme(dark)}} {
         spec.components();
         speaks(spec, "zh-Hans");
@@ -117,7 +117,10 @@ UTest Pages__TheAvatarShowsTheState{"Pages.TheAvatarShowsTheState", tag{"pages"}
 }};
 
 UTest Pages__APhoneHasTheKeysItsKeyboardLacks{"Pages.APhoneHasTheKeysItsKeyboardLacks", tag{"pages"}, [] {
-    Shown shown{kPhone, {.luban = "/nowhere/luban", .touch = true, .programs = false}};
+    Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}}, .touch = true, .programs = false}};
+    expect(!shown.sees("key.Tab")) << "no terminal, no keys";
+    shown.app.shows("sh", "", "$ ");
+    shown.host.settle();
     expect(shown.sees("key.Tab") && shown.sees("key.ctrl") && shown.sees("key.PageDown"));
     const auto last = shown.host.bounds("key.PageDown");
     expect(last.right() <= kPhone.width && last.bottom() <= kPhone.height);
@@ -136,7 +139,7 @@ void touches(Shown& shown, omui::PointerKind kind, omui::Point at) {
 }
 
 UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBar", tag{"pages"}, [] {
-    Shown shown{kPhone, {.luban = "/nowhere/luban", .touch = true, .programs = false}};
+    Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}}, .touch = true, .programs = false}};
     shown.app.shows("sh", "", "$ ");
     shown.tells(answers::facts(false));
     expect(!shown.sees("top.avatar") && shown.sees("mui")) << "no title bar";
@@ -145,10 +148,10 @@ UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBa
     expect(at_first.right() <= kPhone.width && at_first.x > kPhone.width / 2) << at_first.x;
     expect(shown.host.click("mui"));
     shown.host.settle();
-    expect(shown.sees("tabs.show") && shown.sees("new.here") && shown.sees("to.settings"));
+    expect(shown.sees("tabs.show") && shown.sees("new.shell") && shown.sees("to.settings"));
     expect(shown.host.click("mui"));
     shown.host.settle();
-    expect(!shown.sees("new.here"));
+    expect(!shown.sees("new.shell"));
 
     // Carried to the left and let go: it stays at that side, and nothing opened.
     const omui::Point taken{at_first.x + 26, at_first.y + 26};
@@ -159,7 +162,7 @@ UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBa
     const auto left_there = shown.host.bounds("mui");
     expect(std::abs(left_there.x - Floating::kGap) < 1) << left_there.x;
     expect(std::abs(left_there.y - (at_first.y - 240)) < 2) << std::format("{} from {}", left_there.y, at_first.y);
-    expect(!shown.sees("new.here")) << "carried, not tapped";
+    expect(!shown.sees("new.shell")) << "carried, not tapped";
 
     // A smaller room for a while (a keyboard) keeps it in sight; the room back, it is where it was put.
     shown.host.runtime().resize({kPhone.width, 320}, 1);
@@ -177,7 +180,7 @@ UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBa
     expect(shown.sees("ask.once") && shown.sees("ask.deny"));
     expect(shown.host.click("ask.once"));
     shown.host.settle(omui::seconds(0.2));
-    expect(!shown.sees("new.here")) << "an answer closes it";
+    expect(!shown.sees("new.shell")) << "an answer closes it";
 }};
 
 UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
@@ -185,16 +188,20 @@ UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
     if (!at || !*at) return;
     const std::filesystem::path dir{at};
     std::filesystem::create_directories(dir);
-    const std::string said = "printf '\\033[32m$\\033[0m \\033[1m~\\033[0m luban ls\\n  \\033[36mdev\\033[0m    Ubuntu 24.04   2 版   1 个在运行\\n  \\033[36mwork\\033[0m   Arch Linux     1 版\\n\\033[32m$\\033[0m \\033[1m~\\033[0m '; sleep 30";
+    constexpr std::string_view said = "$ ~ luban ls\n  dev    Ubuntu 24.04   2 版   1 个在运行\n  work   Arch Linux     1 版\n$ ~ ";
     for (const bool dark : {false, true}) {
         for (const auto [name, size] : {std::pair{"pc", kWide}, std::pair{"phone", kPhone}}) {
             const bool phone = size.width < 720;
-            Shown shown{size, {.luban = "/nowhere/luban", .shell = {"/bin/sh", "-c", said}, .touch = phone}, dark};
-            (void)shown.host.wait([&] { return shown.app.screen().contains("work"); });
+            Shown shown{size, {.device = {.luban = {"/nowhere/luban"}}, .touch = phone, .programs = false}, dark};
             const auto save = [&](std::string_view what) {
                 shown.host.settle();
                 (void)shown.host.save_png(dir / std::format("{}-{}-{}.png", name, what, dark ? "dark" : "light"));
             };
+            Facts none;
+            none.systems = *omui::parse_json(R"({"systems": []})");
+            shown.tells(none);
+            save("welcome");
+            shown.app.shows("fish", "dev", said);
             shown.tells(answers::facts(false), "dev");
             save("terminal");
             shown.tells(answers::facts(true), "dev");

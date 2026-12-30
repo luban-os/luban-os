@@ -1,9 +1,10 @@
 {"$format": "messages@1", "messages": {"os": {
-  "just_now": "刚刚", "minutes_ago": "{$count :number} 分钟前", "hours_ago": "{$count :number} 小时前", "days_ago": "{$count :number} 天前",
+  "just_now": "刚刚", "welcome": "选一个 Luban 系统开始", "welcome_why": "终端、软件和 agent 都在系统里；以后可以再建别的系统。", "recommended": "推荐",
+  "edition_core": "bash、fish、git、mcpp、gcc、ninja、make，开发用", "edition_tiny": "BusyBox 与 glibc，很小", "edition_tiny_musl": "BusyBox 与 musl，很小", "edition_agent": "core 加开发与 agent 工具", "minutes_ago": "{$count :number} 分钟前", "hours_ago": "{$count :number} 小时前", "days_ago": "{$count :number} 天前",
   "version": "第 {$number :number} 版", "waits_for_you": "在等你", "in_environment": "在 {$name} 中", "not_running": "没有运行",
   "asks": "{$who} 请求许可", "question_detail": "{$verb} · 运行 {$run :number}", "asked": "请求", "copy": "复制", "paste": "粘贴", "select_all": "全选", "you": "你", "until_later": "还剩 {$hours :number} 小时", "used": "{$when}用过",
   "effect_read": "可以读", "effect_reversible": "可以做能撤回的事", "effect_irreversible": "可以做不能撤回的事", "effect_external": "可以访问外部",
-  "menu": "系统、Agent 与设置", "terminal": "终端", "new_terminal": "新建终端", "here": "本机", "open_in": "在 {$name} 中打开",
+  "menu": "系统、Agent 与设置", "terminal": "终端", "new_terminal": "新建终端", "this_machine": "本机终端", "open_in": "在 {$name} 中打开",
   "close": "关闭", "back": "返回", "more": "更多",
   "once": "这一次", "two_hours": "2 小时内", "always": "总是", "deny": "拒绝",
   "systems": "系统", "new_system": "新建系统", "running_count": "{$count :number} 个在运行",
