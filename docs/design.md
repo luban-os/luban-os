@@ -61,6 +61,7 @@ A terminal of the application is a terminal in a Luban system; where there is no
 | an edition chosen | a terminal in which `luban new` runs and is read, then the system is entered |
 | `luban` refuses to list | its words, and the editions |
 | there is a system | a terminal in the one used last |
+| there was a system, and the package is another | a terminal in which the images are unpacked and `xlings` is put in again, which then enters that system |
 
 On a phone the package carries `luban`: its runner and terminal maker as native libraries, its images as an asset. The first start unpacks the images and installs `xlings` in the same terminal, so that what takes time is seen; later starts skip both. A package built without them says that it has no `luban`.
 
@@ -111,7 +112,9 @@ With reduced motion the states still change; nothing travels.
 | Keys | none | Esc, Tab, Ctrl, Alt, arrows, paging |
 | Targets | 32 | 40 |
 
-On Android (10 and later) the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape. A terminal just shown does not take the keyboard; a tap on it brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
+On Android (10 and later) the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape, and with nothing to close it puts the application behind, where its terminals go on. A terminal just shown does not take the keyboard; a tap on it brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
+
+Android 12 and later allow 32 child processes to all applications together and end what is above. Where a program on a phone is ended by force, its terminal says how it ended and names this limit and what lifts it.
 
 ## 6. With luban
 

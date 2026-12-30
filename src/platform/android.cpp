@@ -47,7 +47,7 @@ Device this_device() {
         std::filesystem::remove(installed, ignored);
         const std::string at = shell_word(text(programs));
         out.prepare += std::format(
-            "echo 'Unpacking Luban (first start)…'\n"
+            "echo 'Unpacking Luban…'\n"
             "rm -rf {0} && mkdir -p {0}\n"
             "unzip -p {1} assets/luban/programs.tar | tar -x -f - -C {0}\n"
             "chmod +x {0}/machine/xlings/bin/xlings\n"
@@ -55,10 +55,13 @@ Device this_device() {
             at, shell_word(package));
     }
     if (stale || !std::filesystem::exists(installed)) {
-        const std::string self_install = shell_word(text(programs / "machine" / "xlings" / "bin" / "xlings")) + " self install";
+        // Said inside: `luban run` does not hand the outer environment on. Nobody is asked, so a version already there is
+        // put in again and what was installed with it is kept.
+        const std::string self_install =
+            "XLINGS_NON_INTERACTIVE=1 " + shell_word(text(programs / "machine" / "xlings" / "bin" / "xlings")) + " self install </dev/null";
         out.prepare += std::format(
             "echo 'Installing xlings…'\n"
-            "XLINGS_NON_INTERACTIVE=1 {0} {1} run -- /system/bin/sh -c {2}\n"
+            "{0} {1} run -- /system/bin/sh -c {2}\n"
             ": > {3}\n",
             shell_word(text(runner)), shell_word(text(programs / "luban.oke")), shell_word(self_install), shell_word(text(installed)));
     }

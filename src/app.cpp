@@ -323,16 +323,22 @@ struct App::State {
             open_terminal("", words);
             return;
         }
-        const auto joined = [](const std::vector<std::string>& command) {
-            std::string out;
-            for (const auto& word : command) out += (out.empty() ? "" : " ") + shell_word(word);
-            return out;
-        };
+        prepares_then(name, joined(words) + " && exec " + joined(luban_words({"enter", name})));
+    }
+    [[nodiscard]] static std::string joined(const std::vector<std::string>& command) {
+        std::string out;
+        for (const auto& word : command) out += (out.empty() ? "" : " ") + shell_word(word);
+        return out;
+    }
+    // A terminal of `system` in which what must be done before luban can be run is done, then `then`; the client is
+    // begun once it can be. What takes time is seen, in one place.
+    void prepares_then(const std::string& system, const std::string& then) {
         auto argv = options.device.sh;
-        argv.push_back(options.device.prepare + joined(words) + " && exec " + joined(luban_words({"enter", name})));
-        keeps("system", name);
-        last_system = name;
-        open_terminal(name, std::move(argv));
+        argv.push_back(options.device.prepare + then);
+        settled = true;
+        keeps("system", system);
+        last_system = system;
+        open_terminal(system, std::move(argv));
         await();
     }
     // Whether luban can be run: it is here, and what has to be done first is done.
@@ -690,6 +696,10 @@ struct App::State {
         verbs();
         shows();
         begin();
+        // There was a system, and something is to be done again before luban can be run (another package): that is
+        // done in a terminal, which goes into the system — not a question of which to make.
+        if (!usable() && !last_system.empty() && !options.device.luban.empty() && !options.device.sh.empty())
+            prepares_then(last_system, "exec " + joined(luban_words({"enter", last_system})));
         shows_tabs();
     }
     void ends() {

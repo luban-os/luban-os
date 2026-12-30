@@ -57,6 +57,25 @@ UTest FirstStart__AnEditionIsChosenAndGoneInto{"FirstStart.AnEditionIsChosenAndG
         expect(fatal(next.host.wait([&] { next.host.settle(); return next.app.screen().contains("inside main (core)"); }))) << next.app.screen();
         expect(next.host.bounds("edition.core").width == 0.0f) << "nothing is asked again";
     }
+    {
+        // Another package: something is to be done again before luban runs. The system that was there is gone into
+        // once it is done, and which to make is not asked.
+        App            app{{.device = {.luban   = {"/bin/sh", (dir / "luban.sh").string()},
+                                       .prepare = "printf 'unpacking\\n'\n: > '" + (dir / "ready").string() + "'\n",
+                                       .ready   = dir / "ready",
+                                       .sh      = {"/bin/sh", "-c"}},
+                            .kept   = dir / "kept"}};
+        auto           spec = app.spec();
+        omui::Headless host{{.size = {900, 640}}};
+        spec.components();
+        spec.setup(host.runtime());
+        host.mount("main", spec.view());
+        expect(fatal(host.wait([&] { host.settle(); return app.screen().contains("inside main (core)"); }))) << app.screen();
+        expect(app.screen().contains("unpacking")) << app.screen();
+        expect(host.bounds("edition.core").width == 0.0f);
+        expect(app.terminals() == 1u);
+        spec.teardown(host.runtime());
+    }
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
 }};
