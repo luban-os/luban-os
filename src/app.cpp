@@ -20,6 +20,19 @@ const omui::Dim      kWhole{mlibs::layout::Length::percent(100)};
 constexpr float      kNarrowBelow = 720.0f;
 constexpr float      kCard = 440.0f;    // how wide a card is where there is room
 constexpr std::string_view kEdition = "core";  // what the first start makes, without asking
+// What runs in a system for its terminal: the welcome in place of all that was said before it ($1 beside Mui, $2 where
+// the terminal is narrower), then the system's own shell as a person's comes (fish without its own greeting), in that
+// person's home.
+constexpr std::string_view kEnter = R"sh(printf '\033[H\033[2J\033[3J'
+cols=$(stty size 2>/dev/null); cols=${cols#* }
+[ "${cols:-80}" -ge 48 ] || shift
+. /etc/os-release 2>/dev/null
+printf "$1" "${PRETTY_NAME:-Linux}"
+cd "$HOME" 2>/dev/null
+who=$(head -n 1 /etc/luban/login 2>/dev/null)
+s=/bin/sh
+while IFS=: read -r n _ _ _ _ _ c; do [ "$n" = "${who:-root}" ] && [ -x "$c" ] && s=$c && break; done </etc/passwd
+case $s in */fish) exec "$s" -C "set -g fish_greeting" ;; *) exec "$s" ;; esac)sh";
 constexpr float      kKeys = 104.0f;  // the two rows of keys, which the floating Mui stays above
 constexpr auto       kGladFor = omui::seconds(1.5);
 
@@ -144,7 +157,7 @@ struct App::State {
     void open_terminal(std::string system, std::vector<std::string> argv = {}, std::string_view typed = {}) {
         if (argv.empty()) {
             if (system.empty()) argv = options.device.shell;
-            else if (!options.device.luban.empty()) argv = luban_words({"enter", system});
+            else if (!options.device.luban.empty()) argv = enter_words(system);
         }
         if (argv.empty()) return;
         auto one = std::make_unique<Open>();
@@ -158,6 +171,11 @@ struct App::State {
             for (const auto& [name, value] : options.device.environment) {
                 if (value) starts.env.emplace_back(name, *value);
                 if (name == "HOME" && value) starts.cwd = *value;
+            }
+            if (!one->system.empty() && !options.device.work.empty()) {
+                std::error_code ignored;
+                std::filesystem::create_directories(options.device.work, ignored);
+                if (!ignored) starts.cwd = mcpplibs::os::fs::generic_utf8(options.device.work);
             }
             auto terminal = Terminal::start(std::move(starts), size, posts(), [this, id = one->id] { changed(id); }, Palette::of(dark.peek().as_bool()));
             if (!terminal) return trouble(std::format("no terminal: {}", terminal.error()));
@@ -312,12 +330,37 @@ struct App::State {
             if (first_time()) creates(std::string(kEdition));
             return;
         }
-        if (settled) return;
-        settled = true;
-        if (open.empty()) enters(preferred(names));
+        if (!std::exchange(settled, true) && open.empty()) enters(preferred(names));
+        asks_to_float();  // over the terminal there is now
     }
     // No system was ever entered here, none has been asked for, and nothing is open.
     [[nodiscard]] bool first_time() const { return !tried && !settled && last_system.empty() && open.empty(); }
+    // A terminal of a system, by a program run in it: nothing is said on the way in but the welcome.
+    [[nodiscard]] std::vector<std::string> enter_words(const std::string& system) {
+        return luban_words({"run", "--in", "system:" + system, "--", "sh", "-c", std::string(kEnter), "sh", welcome(system, true), welcome(system, false)});
+    }
+    // The welcome, as printf reads it (one %s: the system's own name): Mui as she is coloured, the system beside her,
+    // and the two commands a newcomer asks for.
+    [[nodiscard]] std::string welcome(const std::string& system, bool beside_her) {
+        const auto strong = [](std::string_view words) { return std::format("\x1b[1;38;2;129;140;248m{}\x1b[0m", words); };
+        const auto quiet = [](std::string_view words) { return std::format("\x1b[2m{}\x1b[0m", words); };
+        const std::vector<std::string> words{
+            strong("Luban OS"),
+            system + quiet(" · %s"),
+            "",
+            quiet(omui::translate("os.welcome_install", Value{})) + "  xlings install …",
+            quiet(omui::translate("os.welcome_leave", Value{})) + "  exit",
+        };
+        std::string out = "\r\n";
+        if (beside_her) {
+            const auto her = avatar_blocks(Face::resting, dark.peek().as_bool(), colouring.peek().as_string());
+            for (std::size_t i = 0; i < her.size(); ++i)
+                out += her[i] + "  " + (i >= 1 && i <= words.size() ? words[i - 1] : std::string{}) + "\r\n";
+        } else {
+            for (const auto& line : words) out += " " + line + "\r\n";
+        }
+        return out + "\r\n";
+    }
     void enters(std::string system) {
         keeps("system", system);
         last_system = system;
@@ -337,7 +380,7 @@ struct App::State {
             open_terminal("", words);
             return;
         }
-        prepares_then(name, joined(words) + " && exec " + joined(luban_words({"enter", name})));
+        prepares_then(name, joined(words) + " && exec " + joined(enter_words(name)));
     }
     [[nodiscard]] static std::string joined(const std::vector<std::string>& command) {
         std::string out;
@@ -435,8 +478,9 @@ struct App::State {
         else if (to == "machine") named = omui::translate("os.machine", Value{});
         else if (to == "question") named = omui::translate("os.permissions", Value{});
         else if (to == "welcome") named = omui::translate("os.new_system", Value{});
+        else if (to == "floating") named = omui::translate("os.floating", Value{});
         title.set(Value(std::move(named)));
-        inner.set(Value(!to.empty() && to != "home" && to != "question" && to != "welcome"));
+        inner.set(Value(!to.empty() && to != "home" && to != "question" && to != "welcome" && to != "floating"));
         page.set(Value(std::string(to)));
         sizes_card();
         if (!to.empty()) reads_changes();
@@ -488,6 +532,7 @@ struct App::State {
         dark.set(Value(is_dark));
         for (auto& each : open)
             if (each->terminal) each->terminal->recolour(Palette::of(is_dark));
+        stays_afloat();
     }
     void choose(std::string name) {
         chosen = std::move(name);
@@ -511,8 +556,7 @@ struct App::State {
         verb("os.colouring", "Choose how Mui is coloured", reversible, {{"name", "string"}}, false, [this](const Value& a) { coloured(text_of(a, "name")); });
         verb("os.desktop", "Keep the floating Mui over the home screen while the application is behind (a phone)", reversible, {{"on", "bool"}}, false, [this](const Value& a) {
             const auto* const on = a.get("on");
-            on_desktop.set(Value(on && on->as_bool()));
-            keeps("floating-desktop", on_desktop.peek().as_bool() ? "on" : "off");
+            kept_on_desktop(on && on->as_bool());
         });
         verb("os.question", "Show what waits, with every answer there is", reversible, {{"question", "number"}}, false, [this](const Value& a) { asks_about(int_of(a, "question")); });
         verb("os.appearance", "Choose how it looks: system, light or dark", reversible, {{"look", "string"}}, false, [this](const Value& a) {
@@ -585,7 +629,8 @@ struct App::State {
         kept = std::make_unique<omui::viewdoc::View>(std::move(*loaded));
         if (name == "home") kept->slot("avatar", pictured(64));
         if (name == "bar") kept->slot("avatar", headed(24));
-        if (name == "settings" || name == "float") kept->slot("colours", swatches());
+        if (name == "settings") kept->slot("colours", swatches());
+        if (name == "float") kept->slot("colours", swatches(floating.get()));
         return kept.get();
     }
     Element headed(float size) {
@@ -597,12 +642,73 @@ struct App::State {
         if (!std::ranges::contains(colourings(), std::string_view(name))) return;
         keeps("colouring", name);
         colouring.set(Value(std::move(name)));
+        stays_afloat();
+    }
+    // The round a phone keeps over other applications while this one is behind, as she is now; none where the person
+    // turned it off. (The platform shows it only where they let it.)
+    void stays_afloat() {
+        if (!options.device.phone || !runtime) return;
+        if (!on_desktop.peek().as_bool()) return floats(std::nullopt);
+        floats(Afloat{.face = [this] { return afloat_face(); },
+                      .card = [this](omui::Runtime& on, omui::Point round) { return opens_afloat(on, round); },
+                      .room = {320, 240},
+                      .theme = brand_theme(dark.peek().as_bool())});
+    }
+    // Her settings in a window over other applications, the round in it at `round`: the application's floating Mui,
+    // alone there.
+    Opened opens_afloat(omui::Runtime& on, omui::Point round) {
+        auto her = std::make_shared<Floating>(on, [] { return omui::Rect{}; });
+        her->stands_at(on.size(), round);
+        auto* const there = her.get();  // (the views are the runtime's, which outlives what holds `her`)
+        on.mount("overlay", omui::stack({.id = "over", .width = on.size().width, .height = on.size().height},
+                                        her->elements(headed(32), [] { return omui::box({.id = "nothing"}); },
+                                                      [this, there] { return afloat_card(*there); })));
+        return Opened{.open = [her] { return her->open(); }, .put_away = [her] { her->close(); }};
+    }
+    Element afloat_face() {
+        const std::string now(face.peek().as_string()), taken(colouring.peek().as_string());
+        // The same translucent ground as the floating Mui within the application. (What lies under a window over other
+        // applications is not read, so there is nothing to frost.)
+        return omui::stack({.id = "afloat", .width = Floating::kSize, .height = Floating::kSize, .justify = "center", .align = "center",
+                            .background = "glass", .border_color = "glass_edge", .border_width = 1.0f, .radius = Floating::kSize / 2, .shadow = "md"},
+                           {avatar_head(32, face_of(now), dark.peek().as_bool(), taken)});
+    }
+    // The card over other applications; she is the round beside it.
+    Element afloat_card(Floating& her) {
+        omui::ButtonOptions away;
+        away.id = "afloat.off";
+        away.text = omui::translate("os.floating_off", Value{});
+        away.variant = omui::ButtonVariant::ghost;
+        away.on_activated = [this] { kept_on_desktop(false); };
+        return omui::column({.id = "afloat.all", .width = 288.0f, .padding = omui::Edges(12), .gap = 10},
+                            {omui::text({.id = "afloat.title", .text = std::string("Mui"), .style = "label"}), swatches(&her), omui::button(std::move(away))});
+    }
+    // Whether she stays over the home screen: kept, and where the person has not let it be, they are asked where they
+    // say so.
+    void kept_on_desktop(bool on) {
+        on_desktop.set(Value(on));
+        keeps("floating-desktop", on ? "on" : "off");
+        keeps("floating-asked", "yes");
+        if (on && options.device.phone && !may_float()) allow_floating();
+        if (page.peek().as_string() == "floating") go("");
+        stays_afloat();
+    }
+    // Asked once, after the first system is there, where she is to stay and may not yet.
+    void asks_to_float() {
+        if (!options.device.phone || !on_desktop.peek().as_bool() || !page.peek().as_string().empty() || may_float() || !read_kept("floating-asked").empty()) return;
+        keeps("floating-asked", "yes");
+        go("floating");
     }
     // Mui in each colouring, the chosen one marked: a press takes it.
-    Element swatches() {
-        return omui::dynamic([this]() -> std::vector<Element> {
-            const auto taken = std::string(colouring.get().as_string());
-            const bool night = dark.get().as_bool();
+    Element swatches(const Floating* her = nullptr) {
+        return omui::dynamic([this, her]() -> std::vector<Element> {
+            (void)colouring.get(), (void)dark.get();
+            return {swatch_row(her)};
+        });
+    }
+    Element swatch_row(const Floating* her = nullptr) {
+            const auto taken = std::string(colouring.peek().as_string());
+            const bool night = dark.peek().as_bool();
             std::vector<Element> all;
             for (const auto name : colourings()) {
                 omui::ToolButtonOptions with;
@@ -612,10 +718,12 @@ struct App::State {
                 with.height = 36.0f;
                 with.selected = taken == name;
                 with.on_activated = [this, name] { coloured(std::string(name)); };
-                all.push_back(omui::tool_button(std::move(with), {avatar_head(32, Face::resting, night, name)}));
+                auto one = omui::tool_button(std::move(with), {avatar_head(32, Face::resting, night, name)});
+                if (her) her->thrown(one, all.size(), colourings().size());
+                all.push_back(std::move(one));
             }
-            return {omui::row({.id = "colours", .gap = 2, .wrap = "wrap"}, std::move(all))};
-        });
+            // In a card the row is spread over its width; on a page it starts where the words do.
+            return omui::row({.id = "colours", .gap = 2, .justify = her ? "space_between" : "start", .wrap = "wrap"}, std::move(all));
     }
     void closes_panel() {
         if (floating) floating->close();
@@ -623,10 +731,10 @@ struct App::State {
     // What the floating button shows: the avatar, and a mark while something waits for the person.
     Element floating_face() {
         return omui::dynamic([this]() -> std::vector<Element> {
-            std::vector<Element> parts{headed(34)};
+            std::vector<Element> parts{headed(32)};
             if (banner.get().get("question")->as_int() > 0) {
                 auto mark = omui::box({.id = "mui.mark", .width = 12, .height = 12, .background = "warning", .border_color = "surface", .border_width = 2, .radius = 6});
-                mark.prop("position", omui::Source(Value(std::string("absolute")))).prop("left", omui::Source(Value(38.0))).prop("top", omui::Source(Value(2.0)));
+                mark.prop("position", omui::Source(Value(std::string("absolute")))).prop("left", omui::Source(Value(32.0))).prop("top", omui::Source(Value(1.0)));
                 parts.push_back(std::move(mark));
             }
             return parts;
@@ -760,10 +868,12 @@ struct App::State {
         touch.set(Value(options.touch));
         phone.set(Value(options.device.phone));
         if (options.touch)
-            floating = std::make_unique<Floating>(on, [this] { return runtime->drawn_bounds(runtime->find("main/mui")); });
+            floating = std::make_unique<Floating>(on, [this] { return runtime->drawn_bounds(runtime->find("main/mui.home/mui")); });
         appears(read_kept("look"));
         if (const auto kept = read_kept("colouring"); !kept.empty()) coloured(kept);
         on_desktop.set(Value(read_kept("floating-desktop") != "off"));
+        follows_network();
+        stays_afloat();
         last_system = read_kept("system");
         for (const auto name : {"tabs", "systems", "other_systems", "runs", "generations", "agents", "questions", "grants", "abilities"}) (void)on.model(name);
         verbs();
@@ -774,12 +884,13 @@ struct App::State {
         // A first start where something is to be done before luban runs: the same terminal does it, and makes the
         // system — nothing is asked.
         if (options.programs && !usable() && !options.device.luban.empty() && !options.device.sh.empty()) {
-            if (!last_system.empty()) prepares_then(last_system, "exec " + joined(luban_words({"enter", last_system})));
+            if (!last_system.empty()) prepares_then(last_system, "exec " + joined(enter_words(last_system)));
             else creates(std::string(kEdition));
         }
         shows_tabs();
     }
     void ends() {
+        if (options.device.phone) floats(std::nullopt);
         floating.reset();
         client.reset();
         open.clear();
@@ -823,6 +934,7 @@ void App::told(const Facts& facts, std::string_view chosen) {
 }
 void App::go(std::string_view page) { state_->go(page); }
 Face App::face() const { return face_of(state_->face.peek().as_string()); }
+std::string App::welcome(std::string_view system, bool beside_her) { return state_->welcome(std::string(system), beside_her); }
 void App::shows(std::string_view title, std::string_view system, std::string_view bytes) {
     auto one = std::make_unique<State::Open>();
     one->id = ++state_->made;

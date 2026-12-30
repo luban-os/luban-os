@@ -56,6 +56,16 @@ constexpr omui::Size kWide{1180, 760}, kPhone{390, 844};
 
 }  // namespace
 
+void touches(Shown& shown, omui::PointerKind kind, omui::Point at) {
+    omui::PointerEvent touch;
+    touch.kind = kind;
+    touch.position = at;
+    touch.type = omui::PointerType::touch;
+    touch.button = omui::MouseButton::left;
+    touch.buttons = kind == omui::PointerKind::up ? 0 : 1;
+    shown.host.step({touch});
+}
+
 UTest Pages__EveryPageReadsAndShowsWideAndNarrow{"Pages.EveryPageReadsAndShowsWideAndNarrow", tag{"pages"}, [] {
     for (const auto size : {kWide, kPhone}) {
         Shown shown{size};
@@ -148,16 +158,6 @@ UTest Pages__APhoneHasTheKeysItsKeyboardLacks{"Pages.APhoneHasTheKeysItsKeyboard
     expect(!wide.sees("key.Tab"));
 }};
 
-void touches(Shown& shown, omui::PointerKind kind, omui::Point at) {
-    omui::PointerEvent touch;
-    touch.kind = kind;
-    touch.position = at;
-    touch.type = omui::PointerType::touch;
-    touch.button = omui::MouseButton::left;
-    touch.buttons = kind == omui::PointerKind::up ? 0 : 1;
-    shown.host.step({touch});
-}
-
 UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBar", tag{"pages"}, [] {
     Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}}, .touch = true, .programs = false}};
     shown.app.shows("sh", "", "$ ");
@@ -172,6 +172,16 @@ UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBa
     expect(shown.host.click("mui"));
     shown.host.settle();
     expect(!shown.sees("new.shell"));
+    // Put away by a press beside it, and by Escape (Back, on a phone).
+    for (const bool by_key : {false, true}) {
+        expect(shown.host.click("mui"));
+        shown.host.settle();
+        expect(shown.sees("new.shell"));
+        if (by_key) shown.host.key(omui::Key::escape);
+        else touches(shown, omui::PointerKind::down, {40, 200}), touches(shown, omui::PointerKind::up, {40, 200});
+        shown.host.settle();
+        expect(!shown.sees("new.shell")) << (by_key ? "Escape" : "a press beside it");
+    }
 
     // Carried to the left and let go: it stays at that side, and nothing opened.
     const omui::Point taken{at_first.x + 26, at_first.y + 26};
@@ -211,11 +221,27 @@ UTest Pages__AHeldMuiOpensHerOwnSettings{"Pages.AHeldMuiOpensHerOwnSettings", ta
         shown.tells(answers::facts(false));
         const auto at = shown.host.bounds("mui");
         const omui::Point middle{at.x + at.width / 2, at.y + at.height / 2};
-        touches(shown, omui::PointerKind::down, middle);
-        shown.host.advance(omui::seconds(Floating::kHold + 0.1));
-        touches(shown, omui::PointerKind::up, middle);
+        const auto holds = [&](double seconds) {
+            touches(shown, omui::PointerKind::down, middle);
+            for (double held = 0; held < seconds; held += 0.05) shown.host.advance(omui::seconds(0.05));
+            touches(shown, omui::PointerKind::up, middle);
+        };
+        // Let go while the ring runs: neither a tap nor a hold.
+        holds(Floating::kRingAfter + Floating::kHold / 2);
+        shown.host.settle();
+        expect(!shown.sees("colour.ginger") && !shown.sees("new.shell")) << "nothing opened";
+        holds(Floating::kRingAfter + Floating::kHold + 0.15);
         shown.host.settle();
         expect(shown.sees("colour.ginger") && shown.sees("float.desktop")) << "her settings";
+        expect(!shown.sees("colour.night")) << "her night colours are her own in a dark appearance, not another";
+        const auto after = shown.host.bounds("mui");
+        expect(std::abs(after.x - at.x) < 1 && std::abs(after.y - at.y) < 1) << "she has not moved";
+        // Put away, and held again at once: they open again.
+        shown.host.key(omui::Key::escape);
+        shown.host.advance(omui::seconds(0.02));
+        holds(Floating::kRingAfter + Floating::kHold + 0.15);
+        shown.host.settle();
+        expect(shown.sees("colour.ginger")) << "held again as it closed";
         expect(!shown.sees("new.shell")) << "not the menu";
         expect(fatal(shown.host.click("colour.ginger")));
         expect(fatal(shown.host.click("float.desktop")));
@@ -230,6 +256,40 @@ UTest Pages__AHeldMuiOpensHerOwnSettings{"Pages.AHeldMuiOpensHerOwnSettings", ta
     expect(says("floating-desktop") == "off") << "on where nothing was said; the press turned it off";
     std::error_code ignored;
     std::filesystem::remove_all(kept, ignored);
+}};
+
+UTest Pages__OverOtherApplicationsSheIsTheSameCard{"Pages.OverOtherApplicationsSheIsTheSameCard", tag{"pages"}, [] {
+    const auto kept = std::filesystem::temp_directory_path() / std::format("luban-os-over-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    {
+        Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}, .phone = true}, .touch = true, .programs = false, .kept = kept}};
+        const auto& wanted = afloating();
+        expect(fatal(wanted.has_value() && static_cast<bool>(wanted->card)));
+        omui::Headless over{{.size = wanted->room, .background = omui::Color::transparent(), .theme = wanted->theme}};
+        const float in = Floating::kSize / 6 + Floating::kSize;  // the round's window's margin, and the round
+        auto card = wanted->card(over.runtime(), {wanted->room.width - in, wanted->room.height - in});
+        over.settle();
+        expect(card.open() && over.bounds("colour.ginger").width > 0 && over.bounds("afloat.off").width > 0);
+        const auto all = over.bounds("afloat.all");
+        expect(all.width > 0 && all.x >= 0 && all.right() <= wanted->room.width && all.y >= 0) << std::format("{},{} {}x{}", all.x, all.y, all.width, all.height);
+        expect(all.bottom() <= wanted->room.height - in) << std::format("the card is beside her, she is where she was: {} against {}", all.bottom(), wanted->room.height - in);
+        expect(fatal(over.click("colour.ginger")));
+        over.settle();
+        expect(card.open()) << "a colour taken leaves the card open";
+        card.put_away();
+        over.settle();
+        expect(!card.open() && over.bounds("colour.ginger").width <= 0);
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(kept, ignored);
+}};
+
+UTest Pages__ANewTerminalIsGreeted{"Pages.ANewTerminalIsGreeted", tag{"pages"}, [] {
+    Shown shown{kPhone, {.device = {.luban = {"/nowhere/luban"}, .phone = true}, .touch = true, .programs = false}};
+    const std::string said = shown.app.welcome("main");
+    expect(said.contains("Luban OS") && said.contains("xlings install") && said.contains("%s")) << said;
+    expect(!said.contains("welcome_")) << "its words are the catalogue's";
+    const std::string narrow = shown.app.welcome("main", false);
+    expect(narrow.contains("Luban OS") && narrow.size() < said.size() && !narrow.contains("▀")) << "without her where it is narrow";
 }};
 
 UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
@@ -263,9 +323,9 @@ UTest Pages__Pictures{"Pages.Pictures", tag{"pictures"}, [] {
                 const auto at = shown.host.bounds("mui");
                 const omui::Point middle{at.x + at.width / 2, at.y + at.height / 2};
                 touches(shown, omui::PointerKind::down, middle);
-                shown.host.advance(omui::seconds(Floating::kHold / 2));
+                for (double held = 0; held < Floating::kRingAfter + Floating::kHold / 2; held += 0.05) shown.host.advance(omui::seconds(0.05));
                 (void)shown.host.save_png(dir / std::format("{}-holding-{}.png", name, dark ? "dark" : "light"));
-                shown.host.advance(omui::seconds(Floating::kHold));
+                for (double held = 0; held < Floating::kHold; held += 0.05) shown.host.advance(omui::seconds(0.05));
                 touches(shown, omui::PointerKind::up, middle);
                 save("float");
                 (void)shown.host.click("mui");

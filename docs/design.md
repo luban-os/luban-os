@@ -27,7 +27,7 @@ Main screen                                                     Card (opened by 
 Phone                        Mui tapped                    Mui held
 ┌ system status bar ────┐   ┌───────────────────────┐   ┌───────────────────────┐
 │ $ _                   │   │ ⚠ dev asks to be let   │   │ Mui                   │
-│                       │   │ [once] [no]      more  │   │ seven colourings       │
+│                       │   │ [once] [no]      more  │   │ six colourings         │
 │                (Mui)• │   │ ● sh                 × │   │ keep on the home screen│
 │                       │   │ + new terminal         │   │ settings               │
 │ Esc /  -  Home ↑ …    │   │ Agents Systems Settings│   └────────────────(Mui)──┘
@@ -38,7 +38,7 @@ Phone                        Mui tapped                    Mui held
 | Page | What is in it |
 |---|---|
 | Title bar | Mui (opens the first card), terminal tabs, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons |
-| Floating Mui (phone) | carried anywhere, left at the nearer side. Tapped, a menu above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings. Held for 0.45 s (a ring is drawn meanwhile), her own settings: colouring, whether she stays on the home screen. Marked while an agent asks |
+| Floating Mui (phone) | carried anywhere, left at the nearer side. Tapped, a menu above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings. Held still for 0.2 s, a ring begins, and 0.8 s later her own settings open: colouring, whether she stays on the home screen. A press that is carried draws no ring; one let go within 0.35 s is a tap, later while the ring runs it does nothing. Marked while an agent asks |
 | Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
 | `+` menu | a terminal of this machine, one in a system, a new system |
 | First card | the systems, agents, settings |
@@ -53,7 +53,7 @@ A card is in the middle and as tall as what it says; a system, the permissions a
 
 ### First start
 
-A terminal of the application is a terminal in a Luban system. The first start makes a `core` system and enters it without asking; other editions are made from "new system" in the first card. On a computer a terminal of the machine itself can be opened instead; a phone offers none.
+A terminal of the application is a terminal in a Luban system. It begins with a welcome: Mui in the terminal's cells, the system's name and edition, how to install software and to leave; luban's own notices and the shell's greeting are not said. The application runs that in the system (`luban run --in`) and then its shell, started in an empty directory of its own so that no project of the person's is handed in. The first start makes a `core` system and enters it without asking; other editions are made from "new system" in the first card. On a computer a terminal of the machine itself can be opened instead; a phone offers none.
 
 | State | Main screen |
 |---|---|
@@ -88,7 +88,7 @@ The avatar is the brand's pixel picture (16×16) in a circle, neither smoothed n
 | glad | just answered, about 1.5 s |
 | asleep | this machine has no `luban` |
 
-The colourings are those of the brand's figure of Mui: indigo (the default; the night colours in a dark appearance), night, cream, black and white, black, white, ginger. The one chosen is used in the title bar, on the floating button and in the first card.
+The colourings are those of the brand's figure of Mui: indigo (the default; the night colours in a dark appearance), cream, black and white, black, white, ginger. The one chosen is used in the title bar, on the floating button and in the first card.
 
 ## 4. Motion
 
@@ -103,7 +103,8 @@ omui's style and hanim decide how a change moves; the application states only wh
 | Mui changes picture | the pixels gather |
 | a press | the framework's press, in the button's shape |
 | Mui let go | springs to the nearer side |
-| Mui held | a ring fills in 0.45 s, then her settings open |
+| Mui tapped | a card is drawn out of her, across first and down after, as a drop is, she staying where she is; what it holds rises onto it and goes before it goes back |
+| Mui held | still for 0.2 s, then a ring fills in 0.8 s and her settings' card is drawn out of her; the six colourings come in one after another from her side |
 | Mui pressed, carried | smaller while pressed; larger, lifted, while carried |
 | Mui left alone | fades after 4 s; a touch brings her back |
 
@@ -119,6 +120,16 @@ With reduced motion the states still change; nothing travels.
 | Targets | 32 | 40 |
 
 On Android (10 and later) the application is a library a `NativeActivity` loads, rendering on the CPU; the back key is Escape, and with nothing to close it puts the application behind, where its terminals go on. A terminal just shown does not take the keyboard; a tap on it brings the soft keyboard, and the keys stand above it. The terminal's face is JetBrains Mono, carried with the application.
+
+Three more things on a phone are `omui.host.android`'s:
+
+| Item | Behaviour |
+|---|---|
+| Input methods | text being composed (Chinese pinyin and others) is shown at the cursor, and written to the program once committed |
+| Over the home screen | while the application is not seen, Mui stays over others: carried and left at a side, a tap comes back, a press held opens a card (colouring, leave the home screen): the application's own, in a window about the button, drawn a frame at a time, so it moves as it does within the application. On by default; it needs "display over other apps" allowed in the system's settings, asked once after the first system is there |
+| Network | the system's name servers are written anew when the network changes, without a restart |
+
+A computer's package carries `luban` and `xlings` beside the application (`tools/desktop-package.sh`); where the machine has no `xlings`, the first start installs it in the terminal.
 
 Android 12 and later allow 32 child processes to all applications together and end what is above. Where a program on a phone is ended by force, its terminal says how it ended and names this limit and what lifts it.
 
@@ -146,6 +157,6 @@ These are targets and have not been measured.
 | Stage | Content |
 |---|---|
 | 1 | terminal as the main screen, `core` entered at the first start, the pages of the cards, the question bar, Mui and her colourings, light and dark, both layouts, packages for Linux and Android, `luban` carried on Android |
-| 2 | composing input methods on Android (Chinese and others); a notification when an agent asks |
+| 2 | a notification when an agent asks; a floating Mui on a computer's desktop |
 | 3 | terminals that go on after the application closes (through `openhal-terminal`); split, find, type size |
 | 4 | the `luban` of another machine over the network |

@@ -130,10 +130,49 @@ std::string avatar_squares(Face face, char letter) {
     return out;
 }
 
+std::vector<std::string> avatar_blocks(Face face, bool dark, std::string_view colouring) {
+    const Coat& coat = coat_of(colouring, dark);
+    const auto& rows = picture(face);
+    // A cell's colour, its marks as `marked_squares` has them; none where the picture is clear.
+    const auto at = [&](std::size_t x, std::size_t y) -> std::string_view {
+        const char letter = rows[y][x];
+        if (letter == '.') return {};
+        const bool within = x >= 5 && x <= 10;
+        if (y >= 8 && letter == 'k') return coat.cheeks;
+        if (y >= 8 && y <= 11 && within && letter == 'o') return coat.mouth;
+        if (y >= 9 && y <= 12 && within && letter == 'b' && !coat.muzzle.empty()) return coat.muzzle;
+        return colour_of_letter(letter, coat);
+    };
+    const auto ink = [](int layer, std::string_view hex) {
+        const auto part = [&](std::size_t i) {
+            int value = 0;
+            std::from_chars(hex.data() + 1 + i * 2, hex.data() + 3 + i * 2, value, 16);
+            return value;
+        };
+        return std::format("\x1b[{};2;{};{};{}m", layer, part(0), part(1), part(2));
+    };
+    std::vector<std::string> out;
+    for (std::size_t y = 1; y + 1 < rows.size(); y += 2) {  // (the picture's first and last rows are clear)
+        std::string line;
+        for (std::size_t x = 0; x < rows[y].size(); ++x) {
+            const auto top = at(x, y), below = at(x, y + 1);
+            if (top.empty() && below.empty()) line += ' ';
+            else if (top.empty()) line += ink(38, below) + "▄";
+            else line += ink(38, top) + (below.empty() ? std::string{} : ink(48, below)) + "▀";
+            line += "\x1b[0m";
+        }
+        out.push_back(std::move(line));
+    }
+    return out;
+}
+
 std::span<const std::string_view> colourings() noexcept {
+    // (`night` is not one to take: it is what `own` is in a dark appearance, and the two would be twins there.)
     static constexpr auto names = [] {
-        std::array<std::string_view, kCoats.size()> out{};
-        for (std::size_t i = 0; i < kCoats.size(); ++i) out[i] = kCoats[i].name;
+        std::array<std::string_view, kCoats.size() - 1> out{};
+        std::size_t n = 0;
+        for (const Coat& coat : kCoats)
+            if (coat.name != "night") out[n++] = coat.name;
         return out;
     }();
     return names;

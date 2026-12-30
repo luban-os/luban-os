@@ -76,3 +76,27 @@ UTest Model__WhatIsLetForLongerCanBeNamed{"Model.WhatIsLetForLongerCanBeNamed", 
     expect(fatal(rows.size() == 1));
     expect(text_of(rows[0], "word") == "g9dc1f1");
 }};
+
+UTest Device__APackageCarriesLubanAndXlings{"Device.APackageCarriesLubanAndXlings", tag{"model"}, [] {
+    const auto dir = std::filesystem::temp_directory_path() / std::format("luban-os-package-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto beside = dir / "package", home = dir / "home";
+    std::filesystem::create_directories(beside / "luban" / "bin");
+    std::filesystem::create_directories(beside / "xlings" / "bin");
+    std::filesystem::create_directories(home);
+    std::ofstream(beside / "luban" / "bin" / "luban") << "";
+    std::ofstream(beside / "xlings" / "bin" / "xlings") << "";
+    Device without{.luban = {"/usr/bin/luban"}};
+    carries(without, beside, home);
+    expect(without.luban.size() == 1 && without.luban.front().contains("package/luban/bin/luban")) << without.luban.front();
+    expect(without.prepare.contains("self install") && without.ready == home / ".xlings" / "bin" / "xlings") << without.prepare;
+    std::filesystem::create_directories(home / ".xlings" / "bin");
+    std::ofstream(home / ".xlings" / "bin" / "xlings") << "";
+    Device with{};
+    carries(with, beside, home);
+    expect(with.prepare.empty()) << "the person's xlings is used";
+    Device bare{};
+    carries(bare, dir / "nowhere", home);
+    expect(bare.luban.empty() && bare.prepare.empty());
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+}};

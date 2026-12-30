@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- luban's runner and terminal maker are native libraries, unpacked at the installation: Android starts files
          from there alone. -->
-    <application android:label="{{label}}" android:icon="@drawable/ic_launcher" android:hasCode="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <application android:label="{{label}}" android:icon="@drawable/ic_launcher" android:hasCode="true" android:extractNativeLibs="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <!-- A change of size or theme is drawn, not a restart: the terminals go on. -->
         <activity android:name="{{activity}}" android:exported="true"
             android:windowSoftInputMode="adjustResize"

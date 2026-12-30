@@ -5,9 +5,41 @@ module luban.os;
 
 import std;
 import mcpplibs.os.fs;
+import omui;
 import omui.host.android;
 
 namespace luban::os {
+namespace {
+
+// Where names are looked up: a Linux program reads it here (KAL_ETC), written from what Android says of the network.
+void looks_names_up(const std::filesystem::path& etc, const std::vector<std::string>& servers) {
+    std::ofstream names(etc / "resolv.conf", std::ios::trunc);
+    for (const auto& server : servers) names << "nameserver " << server << '\n';
+}
+
+}  // namespace
+
+namespace {
+std::optional<Afloat> asked;
+}
+void floats(std::optional<Afloat> wanted) {
+    asked = std::move(wanted);
+    if (!asked) return omui::android_overlay(std::nullopt);
+    const auto card = [opens = asked->card](omui::Runtime& on, omui::Point round) {
+        auto opened = opens(on, round);
+        return omui::AndroidCard{std::move(opened.open), std::move(opened.put_away)};
+    };
+    omui::android_overlay(omui::AndroidOverlay{.size = Floating::kSize, .face = asked->face, .card = card, .card_room = asked->room, .theme = asked->theme});
+}
+const std::optional<Afloat>& afloating() { return asked; }
+bool may_float() { return omui::android_may_overlay(); }
+void allow_floating() { omui::android_allow_overlay(); }
+
+void follows_network() {
+    const auto files = omui::android_application().files;
+    if (files.empty()) return;
+    omui::android_on_network([etc = files / "etc"](std::vector<std::string> servers) { looks_names_up(etc, servers); });
+}
 
 Device this_device() {
     const omui::AndroidApplication app = omui::android_application();
@@ -19,14 +51,11 @@ Device this_device() {
     const auto programs = app.files / "programs";
     const auto etc = app.files / "etc";
     const auto temporary = app.files / "tmp";
+    out.work = app.files / "work";
     std::error_code ignored;
     std::filesystem::create_directories(etc, ignored);
     std::filesystem::create_directories(temporary, ignored);
-    // Where names are looked up: a Linux program reads it here (KAL_ETC), written from what Android says of the network.
-    {
-        std::ofstream names(etc / "resolv.conf", std::ios::trunc);
-        for (const auto& server : app.name_servers) names << "nameserver " << server << '\n';
-    }
+    looks_names_up(etc, app.name_servers);
     const auto text = [](const std::filesystem::path& path) { return mcpplibs::os::fs::generic_utf8(path); };
     out.environment = {{"HOME", text(app.files)}, {"KAL_ETC", text(etc)}, {"TMPDIR", text(temporary)}, {"LANG", "C.UTF-8"}};
 
@@ -61,9 +90,10 @@ Device this_device() {
             "XLINGS_NON_INTERACTIVE=1 " + shell_word(text(programs / "machine" / "xlings" / "bin" / "xlings")) + " self install </dev/null";
         out.prepare += std::format(
             "echo 'Installing xlings…'\n"
-            "{0} {1} run -- /system/bin/sh -c {2}\n"
+            "{0} {1} run -- /system/bin/sh -c {2} > {4} 2>&1 || {{ cat {4}; exit 1; }}\n"  // (said only where it fails)
             ": > {3}\n",
-            shell_word(text(runner)), shell_word(text(programs / "luban.oke")), shell_word(self_install), shell_word(text(installed)));
+            shell_word(text(runner)), shell_word(text(programs / "luban.oke")), shell_word(self_install), shell_word(text(installed)),
+            shell_word(text(temporary / "xlings-install.log")));
     }
     if (!out.prepare.empty()) out.prepare = "set -e\n" + out.prepare;
     return out;

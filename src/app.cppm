@@ -48,6 +48,9 @@ public:
     [[nodiscard]] Face face() const;
     // A terminal that shows what it is given instead of a program's: for a picture.
     void shows(std::string_view title, std::string_view system, std::string_view bytes);
+    // What a new terminal of `system` says first: the format its shell is given (one %s, the system's own name), with
+    // Mui beside the words or, where the terminal is narrow, without her.
+    [[nodiscard]] std::string welcome(std::string_view system, bool beside_her = true);
 
     [[nodiscard]] std::size_t terminals() const;
     // What the terminal in front says, a row a line.
