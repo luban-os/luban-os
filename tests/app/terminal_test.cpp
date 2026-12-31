@@ -172,3 +172,39 @@ UTest Terminal__ManyTabsShareTheBarAndCanBeClosed{"Terminal.ManyTabsShareTheBarA
     bar.reset();
     spec.teardown(host.runtime());
 }};
+
+// A press of + opens a terminal; held, it drops the ways to open one instead, and a press of the × it has turned
+// into puts them away.
+UTest Terminal__PlusOpensATerminalAndHeldDropsTheMenu{"Terminal.PlusOpensATerminalAndHeldDropsTheMenu", tag{"terminal"}, [] {
+    App            app{{.device = {.shell = {"/bin/sh"}}, .programs = false}};
+    auto           spec = app.spec();
+    omui::Headless host{{.size = {800, 600}}};
+    spec.components();
+    spec.setup(host.runtime());
+    host.mount("main", spec.view());
+    std::shared_ptr<void> bar;
+    if (spec.bar) bar = spec.bar.frame(host.runtime(), spec.frame);
+    host.settle();
+    const auto tabs = [&] {
+        std::size_t count = 0;
+        host.runtime().walk([&](omui::NodeId node, int) { count += host.runtime().path(node).ends_with("tabs.title"); });
+        return count;
+    };
+    const auto offered = [&] { return host.bounds("new.here").width > 0; };
+    const auto before = tabs();
+    expect(host.click("top.new"));
+    host.settle();
+    expect(tabs() == before + 1 && !offered()) << "a press opens a terminal" << tabs();
+    const auto on = host.bounds("top.new");
+    const omui::Point at{on.x + on.width / 2, on.y + on.height / 2};
+    host.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
+    host.advance(omui::seconds(1.5));
+    host.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
+    host.settle();
+    expect(offered() && tabs() == before + 1) << "held: the menu, and no terminal";
+    expect(host.click("top.new"));
+    host.settle();
+    expect(!offered() && tabs() == before + 1) << "its x puts the menu away";
+    bar.reset();
+    spec.teardown(host.runtime());
+}};

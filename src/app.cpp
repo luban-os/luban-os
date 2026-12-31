@@ -116,6 +116,7 @@ struct App::State {
     omui::Signal<Value> card_size = omui::signal<Value>(Value{}.set("width", static_cast<double>(kCard)).set("height", std::string("auto")).set("content", 560.0));
     omui::Signal<Value> narrow = omui::signal<Value>(Value(false));
     omui::Signal<Value> reopens = omui::signal<Value>(Value(false));           // a terminal closed just now can be had back
+    omui::Signal<Value> adding = omui::signal<Value>(Value(false));            // the title bar's + menu is open
     omui::Signal<Value> colouring = omui::signal<Value>(Value(std::string("own")));  // Mui's
     omui::Signal<Value> on_desktop = omui::signal<Value>(Value(true));         // a phone: she stays over the home screen
     omui::Signal<Value> phone = omui::signal<Value>(Value(false));
@@ -668,6 +669,14 @@ struct App::State {
             if (const auto system = text_of(a, "system"); system.empty()) open_terminal("");
             else enters(system);
         });
+        // A press of the + button: a terminal where one is opened by default, or, while it shows a ×, its menu put away.
+        verb("os.tab.default", "Open a terminal of the system entered by default, or of this machine", reversible, {}, false, [this](const Value&) {
+            if (adding.peek().as_bool()) return adding.set(Value(false));
+            closes_panel();
+            if (const auto home = std::string(luban.peek().get("home")->as_string()); !home.empty()) return enters(home);
+            if (!options.device.shell.empty()) return open_terminal("");
+            adding.set(Value(true));    // (nothing to open by default: the ways there are)
+        });
         verb("os.tab.show", "Bring one terminal to the front", reversible, {{"id", "number"}}, false, [this](const Value& a) {
             closes_panel();
             front = to_focus = int_of(a, "id");
@@ -717,7 +726,7 @@ struct App::State {
             const std::map<std::string_view, omui::Signal<Value>> given{{"page", page}, {"carded", carded}, {"title", title}, {"inner", inner}, {"card_size", card_size}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
                                                                         {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}, {"panel_width", panel_width},
                                                                         {"on_desktop", on_desktop}, {"phone", phone}, {"package_source", package_source}, {"window_style", window_style},
-                                                                        {"reopens", reopens}, {"bar_room", omui::window().bar_room}};
+                                                                        {"reopens", reopens}, {"adding", adding}, {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};
         };
@@ -730,9 +739,19 @@ struct App::State {
         kept = std::make_unique<omui::viewdoc::View>(std::move(*loaded));
         if (name == "home") kept->slot("avatar", pictured(64));
         if (name == "bar") kept->slot("avatar", headed(24, true));    // (the bar is deep in either appearance)
+        if (name == "bar") kept->slot("plus", turning_plus());
         if (name == "settings") kept->slot("colours", swatches());
         if (name == "float") kept->slot("colours", swatches(floating.get()));
         return kept.get();
+    }
+    // The + of the title bar, turned into a × while its menu is open.
+    Element turning_plus() {
+        omui::IconOptions with;
+        with.id = "top.new.icon", with.name = "plus", with.color = "text_muted", with.size = 16.0f;
+        auto plus = omui::icon(std::move(with));
+        plus.prop("rotation", omui::Source{{}, [this] { return Value(adding.get().as_bool() ? 45.0 : 0.0); }, {}});
+        if (const auto turns = omui::Transition::token("motion.normal")) plus.transitions.emplace_back("rotation", *turns);
+        return plus;
     }
     // Mui's head at `size`; `deep`: on a deep ground, where her night colours are the ones that stand out.
     Element headed(float size, bool deep = false) {

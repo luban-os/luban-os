@@ -1,12 +1,12 @@
 // bar: the window's title bar and the system's status bar in one (on a phone, the first row). Mui at the start, then the
 // terminals that are open; at the end what the system says — an agent asking above all, then agents, systems and
 // settings, each an icon and at most a few words. Its empty parts move the window.
-import { box, column, each, given, icon, menu, menuItem, model, row, run, select, set, signal, slot, text, toolButton, tr, view, when } from "openmui";
+import { box, column, each, given, icon, menu, menuItem, model, row, run, select, set, slot, text, toolButton, tr, view, when } from "openmui";
 
 const banner = given("banner", {}), narrow = given("narrow", false), touch = given("touch", false), luban = given("luban", {});
 const room = given("bar_room", { start: 0, end: 0 });
 const reopens = given("reopens", false);
-const adding = signal(false, "adding");
+const adding = given("adding", false);
 
 const side = select(touch, 40, 30);
 
@@ -44,13 +44,16 @@ export default view("bar", row({ id: "bar", themeScope: "bar", width: "100%", he
       ])],
     )])),
   ]),
-  toolButton({ id: "top.new", label: tr("os.new_terminal"), width: side, height: side, shrink: 0, onActivated: set(adding, true) }, [icon({ id: "top.new.icon", name: "plus", size: 16, color: "text_muted" })]),
-  menu({ id: "new", open: adding, onClosed: set(adding, false) }, [
-    menuItem({ id: "new.shell", text: tr("os.new_terminal"), disabled: luban.home.eq(""), onActivated: run("os.tab.new", { system: luban.home }) }),
-    when(luban.machine, menuItem({ id: "new.here", text: tr("os.this_machine"), onActivated: run("os.tab.new", { system: "" }) })),
-    each(model("other_systems"), (system) => menuItem({ text: tr("os.open_in", { name: system.name }), onActivated: run("os.tab.new", { system: system.name }) })),
-    menuItem({ id: "new.system", text: tr("os.new_system"), onActivated: run("os.system.new") }),
-    when(reopens, menuItem({ id: "new.reopen", text: tr("os.reopen_tab"), onActivated: run("os.tab.reopen") })),
+  // A press opens a terminal; held (or with the other button) it drops the ways to open one, its + turned into a ×.
+  row({ id: "new.place", height: "100%", align: "center", shrink: 0 }, [
+    toolButton({ id: "top.new", label: tr("os.new_terminal"), width: side, height: side, onActivated: run("os.tab.default"), onHold: set(adding, true), onContext: set(adding, true) }, [slot("plus")]),
+    menu({ id: "new", open: adding, onClosed: set(adding, false) }, [
+      menuItem({ id: "new.shell", text: tr("os.new_terminal"), disabled: luban.home.eq(""), onActivated: run("os.tab.new", { system: luban.home }) }),
+      when(luban.machine, menuItem({ id: "new.here", text: tr("os.this_machine"), onActivated: run("os.tab.new", { system: "" }) })),
+      each(model("other_systems"), (system) => menuItem({ text: tr("os.open_in", { name: system.name }), onActivated: run("os.tab.new", { system: system.name }) })),
+      menuItem({ id: "new.system", text: tr("os.new_system"), onActivated: run("os.system.new") }),
+      when(reopens, menuItem({ id: "new.reopen", text: tr("os.reopen_tab"), onActivated: run("os.tab.reopen") })),
+    ]),
   ]),
   box({ id: "bar.room", grow: 1, minWidth: 8 }),
   when(banner.question.gt(0).and(narrow.eq(false)), row({ id: "ask", height: 30, gap: 6, align: "center", paddingLeft: 9, paddingRight: 2, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning", shrink: 1, minWidth: 0 }, [

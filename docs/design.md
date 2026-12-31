@@ -40,7 +40,7 @@ Phone                        Mui tapped                    Mui held
 | Title bar | Mui (opens the first card), terminal tabs (each as wide as the others, narrower as they grow in number; in a crowd only the one shown has a close button), `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons, at the end on every system, or where this system has them (a setting) |
 | Floating Mui (phone) | carried anywhere, left at the nearer side. Tapped, a menu above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings. Held still for 0.2 s, a ring begins, and 0.8 s later her own settings open: colouring, whether she stays on the home screen. A press that is carried draws no ring; one let go within 0.35 s is a tap, later while the ring runs it does nothing. Marked while an agent asks |
 | Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
-| `+` menu | a terminal of this machine, one in a system, a new system |
+| `+` | a press opens a terminal of the system entered by default (or of this machine); held, or with the other button, it drops a menu (a terminal of this machine, one in a system, a new system, the terminal closed last) and turns into a × |
 | First card | the systems, agents, settings |
 | A system | open a terminal; what runs (stop); versions (go back one); at the foot: remove |
 | Agents | the agents with a name and what runs for them (stop) |
