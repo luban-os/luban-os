@@ -166,7 +166,10 @@ The application never adds `--yes`. An agent acts on the application through its
 | key to picture | ≤ 1 frame | ≤ 1 frame |
 | memory per terminal | ≤ 60 MiB | ≤ 60 MiB |
 
-These are targets and have not been measured.
+Measured on a computer (Linux, release image, 120 Hz screen, five starts on 2026-12-31): the window is there after
+358–388 ms and the prompt after 418–446 ms, 648 ms and 699 ms at the first start; the application itself takes 69 MiB, one
+terminal with its shell and `luban` 13 MiB. The cold start misses its target; the memory meets it. Key to picture, and
+the phone's column, have not been measured.
 
 ## 8. Stages
 
