@@ -32,4 +32,20 @@ omui::Theme bar_theme(bool dark) {
     return theme;
 }
 
+namespace {
+// `theme` with `rgb` under the pointer.
+omui::Theme lit(omui::Theme theme, std::uint32_t rgb) {
+    theme.colors["surface_pressed"] = omui::Color::hex(rgb);
+    return theme;
+}
+}  // namespace
+
+omui::Theme shown_tab_theme(bool dark) {
+    omui::Theme theme = brand_theme(dark);
+    theme.colors["surface_pressed"] = theme.colors["background"];
+    return theme;
+}
+omui::Theme shown_close_theme(bool dark) { return lit(brand_theme(dark), dark ? 0x3b3868 : 0xdcd8f0); }
+omui::Theme bar_close_theme(bool dark) { return lit(bar_theme(dark), dark ? 0x6a64c8 : 0x5a54ae); }
+
 }  // namespace luban::os

@@ -25,22 +25,22 @@ const answer = (word: string, label: string, ground: string, ink: string) => too
   [text({ id: `ask.${word}.words`, text: tr(label), style: "caption", color: ink, wrap: false })],
 );
 
-export default view("bar", row({ id: "bar", themeScope: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
+export default view("bar", row({ id: "bar", themeScope: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingTop: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
   toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, shrink: 0, onActivated: run("os.page", { to: "home" }) }, [slot("avatar")]),
   // The tabs stand on the bar's foot; the one shown is the content's own ground (its scope `tab`), joined to what is
   // below. A tab is one button, its ground the whole of it, its close button on it. They share the room as a browser's
   // do: all as wide as each other, narrower as they grow in number; in a crowd only the one shown has a close button.
   row({ id: "tabs", shrink: 1, minWidth: 0, height: "100%", align: "end", gap: 2, overflow: "clip" }, [
     // (An item of a list is named by its key, so its size is here and its id on the button within.)
-    each(model("tabs"), (one) => row({ width: 176, shrink: 1, minWidth: select(one.active, 66, 28), height: 32 }, [toolButton(
-      { id: "tabs.show", label: one.title, width: "100%", height: 32, padding: 0, radius: 10, radii: [10, 10, 0, 0],
+    each(model("tabs"), (one) => row({ width: 176, shrink: 1, minWidth: select(one.active, 66, 28), height: 36 }, [toolButton(
+      { id: "tabs.show", label: one.title, width: "100%", height: 36, padding: 0, radius: 10, radii: [10, 10, 0, 0],
         themeScope: select(one.active, "tab", "bar"), background: select(one.active, "background", "transparent"), onActivated: run("os.tab.show", { id: one.id }) },
       [row({ id: "tabs.face", width: "100%", height: "100%", gap: 7, align: "center", paddingLeft: 10, paddingRight: 5, overflow: "clip" }, [
         box({ id: "tabs.dot", width: 7, height: 7, radius: 4, shrink: 0, background: one.color }),
         text({ id: "tabs.title", text: one.title, style: "label", color: select(one.active, "text", "text_muted"), wrap: false, maxLines: 1, shrink: 1, minWidth: 0 }),
         when(one.roomy.and(one.system.ne("")), text({ id: "tabs.system", text: one.system, style: "caption", color: "text_muted", wrap: false, maxLines: 1, shrink: 1, minWidth: 0 })),
         box({ id: "tabs.rest", grow: 1, minWidth: 0 }),
-        when(one.closable, toolButton({ id: "tabs.close", label: tr("os.close"), width: 22, height: 22, padding: 0, radius: 11, shrink: 0, onActivated: run("os.tab.close", { id: one.id }) }, [icon({ id: "tabs.close.icon", name: "close", size: 11, color: "text_muted" })])),
+        when(one.closable, toolButton({ id: "tabs.close", label: tr("os.close"), width: 20, height: 20, padding: 0, radius: 10, shrink: 0, themeScope: select(one.active, "tab_close", "bar_close"), onActivated: run("os.tab.close", { id: one.id }) }, [icon({ id: "tabs.close.icon", name: "close", size: 11, color: "text_muted" })])),
       ])],
     )])),
   ]),

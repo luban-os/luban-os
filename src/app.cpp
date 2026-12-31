@@ -577,10 +577,14 @@ struct App::State {
     void dresses_bar() {
         if (const auto as = look.peek().as_string(); as == "system") {
             runtime->set_scope_by_preference("bar", [](bool preferred) { return bar_theme(preferred); });
-            runtime->set_scope_by_preference("tab", [](bool preferred) { return brand_theme(preferred); });
+            runtime->set_scope_by_preference("tab", [](bool preferred) { return shown_tab_theme(preferred); });
+            runtime->set_scope_by_preference("tab_close", [](bool preferred) { return shown_close_theme(preferred); });
+            runtime->set_scope_by_preference("bar_close", [](bool preferred) { return bar_close_theme(preferred); });
         } else {
             runtime->set_scope("bar", bar_theme(as == "dark"));
-            runtime->set_scope("tab", brand_theme(as == "dark"));
+            runtime->set_scope("tab", shown_tab_theme(as == "dark"));
+            runtime->set_scope("tab_close", shown_close_theme(as == "dark"));
+            runtime->set_scope("bar_close", bar_close_theme(as == "dark"));
         }
     }
     // Where packages come from: what the file says, which the first start writes.
