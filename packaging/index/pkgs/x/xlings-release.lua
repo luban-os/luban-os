@@ -1,3 +1,5 @@
+-- A source of this repository's own, until a public index has xlings' release bundle as a package of the build (`mcpp').
+-- It goes, with `packaging/index' and what names it, once that index does.
 package = {
     spec = "1",
     name = "xlings-release",
