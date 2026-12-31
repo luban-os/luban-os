@@ -56,6 +56,43 @@ UTest Terminal__HowAProgramEndedIsSaid{"Terminal.HowAProgramEndedIsSaid", tag{"t
     spec.teardown(host.runtime());
 }};
 
+// A program that writes faster than its screen is made waits for it, as at any terminal: what waits is bounded, none of
+// it is lost, a frame spends a bounded time on it, and a terminal closed meanwhile is closed.
+UTest Terminal__AProgramWaitsForItsScreen{"Terminal.AProgramWaitsForItsScreen", tag{"terminal"}, [] {
+    if (!std::filesystem::exists("/bin/sh")) return;
+    const auto mark = std::filesystem::temp_directory_path() / std::format("luban-os-wrote-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    App        app{{.device = {.shell = {"/bin/sh", "-c", std::format("seq 1 800000; : > '{}'; read line", mark.string())}}}};
+    auto       spec = app.spec();
+    omui::Headless host{{.size = {800, 600}}};
+    spec.components();
+    spec.setup(host.runtime());
+    host.mount("main", spec.view());
+    host.settle();
+    expect(fatal(host.click("welcome.machine")));
+    host.settle();
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));    // (no frame: nothing is taken)
+    expect(!std::filesystem::exists(mark)) << "it waits";
+    double longest = 0;
+    const auto begun = std::chrono::steady_clock::now();
+    const auto since = [](auto at) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - at).count(); };
+    while (!(std::filesystem::exists(mark) && app.screen().contains("800000")) && since(begun) < 60000) {
+        const auto frame = std::chrono::steady_clock::now();
+        host.step({});
+        longest = std::max(longest, since(frame));
+    }
+    expect(std::filesystem::exists(mark) && app.screen().contains("799999") && app.screen().contains("800000")) << app.screen();
+    // (An upper bound a loaded machine keeps too; the time itself is told.)
+    expect(longest < 250) << longest;
+    std::println("5.3 MB on the screen in {:.0f} ms, the longest frame {:.1f} ms", since(begun), longest);
+    // Another, closed while its program waits.
+    (void)host.runtime().invoke("os.tab.new", {.args = omui::Value{}.set("system", std::string{})});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto closing = std::chrono::steady_clock::now();
+    spec.teardown(host.runtime());
+    expect(since(closing) < 5000) << since(closing);
+    std::filesystem::remove(mark);
+}};
+
 // The tabs stay where they are when another is shown: the place of its `×` is every tab's.
 UTest Terminal__TabsStayWhereTheyAre{"Terminal.TabsStayWhereTheyAre", tag{"terminal"}, [] {
     App            app{{.device = {.shell = {"/bin/sh"}}, .programs = false}};
@@ -123,6 +160,21 @@ UTest Terminal__AClosedTabCanBeHadBackForAWhile{"Terminal.AClosedTabCanBeHadBack
     (void)host.runtime().invoke("os.tab.reopen", {});
     host.settle();
     expect(tabs() + 1 == before) << "its time is over" << tabs();
+    // Closing another ends none early: both are had back, the last one first.
+    while (tabs() < 2) {
+        (void)host.runtime().invoke("os.tab.new", {.args = omui::Value{}.set("system", std::string{})});
+        host.settle();
+    }
+    const auto two = tabs();
+    expect(host.click("tabs.close"));
+    host.settle();
+    expect(host.click("tabs.close"));
+    host.settle();
+    expect(tabs() + 2 == two) << tabs() << two;
+    (void)host.runtime().invoke("os.tab.reopen", {});
+    (void)host.runtime().invoke("os.tab.reopen", {});
+    host.settle();
+    expect(tabs() == two) << tabs() << two;
     bar.reset();
     spec.teardown(host.runtime());
 }};
@@ -166,9 +218,12 @@ UTest Terminal__ManyTabsShareTheBarAndCanBeClosed{"Terminal.ManyTabsShareTheBarA
     (void)host.runtime().invoke("os.tab.reopen", {});    // the one closed last, as it was
     host.settle();
     expect(named("tabs.show").size() == 15u);
+    (void)host.runtime().invoke("os.tab.reopen", {});    // and the one closed before it
+    host.settle();
+    expect(named("tabs.show").size() == 16u);
     (void)host.runtime().invoke("os.tab.reopen", {});    // there is no other to have back
     host.settle();
-    expect(named("tabs.show").size() == 15u);
+    expect(named("tabs.show").size() == 16u);
     bar.reset();
     spec.teardown(host.runtime());
 }};

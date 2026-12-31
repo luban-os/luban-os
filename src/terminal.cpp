@@ -48,9 +48,15 @@ omui::Color colour_of(const term::Color& of, std::uint32_t otherwise, const Pale
 // Rows of a program's own screen are another text than the shell's: far from them, so that what was chosen is let go.
 constexpr std::int64_t kOwnScreen = std::int64_t{1} << 40;
 
+// A program may write faster than its screen is made. What waits is bounded (then the program waits, as at any
+// terminal), and the interface's thread makes a screen of it for a part of a frame at a time.
+constexpr std::size_t kWaiting = std::size_t{1} << 20;
+constexpr std::size_t kSlice = std::size_t{1} << 15;
+constexpr auto        kTakesFor = std::chrono::milliseconds(3);
+
 }  // namespace
 
-struct Terminal::State final : omui::cells::Source {
+struct Terminal::State final : omui::cells::Source, std::enable_shared_from_this<Terminal::State> {
     Palette                                             palette;
     std::uint64_t                                       coloured{0};    // another with another palette
     std::function<void(std::function<void()>)>          posts;
@@ -58,21 +64,72 @@ struct Terminal::State final : omui::cells::Source {
     std::unique_ptr<openhal::terminal::pty::Session>    session;
     term::Screen                                        screen{24, 80};    // the interface's thread alone
     std::optional<openhal::terminal::Status>            status;
-    std::mutex                                          guard;             // of what the program wrote
-    std::string                                         written;
-    bool                                                posted{false};
-    std::atomic<bool>                                   gone{false};
+    std::mutex                                          guard;             // of the three below
+    std::string                                         written;           // by the program, not yet on the screen
+    bool                                                posted{false};     // a take is on its way
+    bool                                                gone{false};
+    std::condition_variable                             room;              // in `written`, or none is needed any more
 
-    void take() {
-        std::string bytes;
-        {
-            const std::scoped_lock held{guard};
-            bytes.swap(written);
-            posted = false;
+    // From the session's thread: kept for the screen, once there is room.
+    void hears(std::string_view bytes) {
+        std::unique_lock held{guard};
+        room.wait(held, [&] { return gone || written.size() < kWaiting; });
+        if (gone) return;
+        written += bytes;
+        asks_to_take(held);
+    }
+    void asks_to_take(std::unique_lock<std::mutex>& held) {
+        if (std::exchange(posted, true)) return;
+        held.unlock();
+        posts([weak = weak_from_this()] {
+            const auto now = weak.lock();
+            if (!now) return;
+            {
+                const std::scoped_lock again{now->guard};
+                now->posted = false;
+                if (now->gone) return;
+            }
+            (void)now->take();
+        });
+    }
+    // On the interface's thread. Whether all there was is on the screen; what is not is asked for again.
+    bool take() {
+        const auto until = std::chrono::steady_clock::now() + kTakesFor;
+        for (bool all = false; !all;) {
+            std::string bytes;
+            {
+                std::unique_lock held{guard};
+                if (written.size() <= kSlice) bytes.swap(written);
+                else bytes.assign(written, 0, kSlice), written.erase(0, kSlice);
+                all = written.empty();
+            }
+            room.notify_one();
+            screen.feed(bytes);
+            if (const auto replies = screen.take_replies(); !replies.empty() && session) (void)session->type(std::as_bytes(std::span(replies)));
+            if (!all && std::chrono::steady_clock::now() >= until) {
+                std::unique_lock held{guard};
+                asks_to_take(held);
+                held = {};
+                if (changed) changed();
+                return false;
+            }
         }
-        screen.feed(bytes);
-        if (const auto replies = screen.take_replies(); !replies.empty() && session) (void)session->type(std::as_bytes(std::span(replies)));
         if (changed) changed();
+        return true;
+    }
+    // The program is over: said once all it wrote is on the screen.
+    void ends(openhal::terminal::Status with) {
+        posts([weak = weak_from_this(), with] {
+            const auto now = weak.lock();
+            if (!now || now->is_gone()) return;
+            if (!now->take()) return now->ends(with);
+            now->status = with;
+            if (now->changed) now->changed();
+        });
+    }
+    [[nodiscard]] bool is_gone() {
+        const std::scoped_lock held{guard};
+        return gone;
     }
 
     // ── what the grid reads ──
@@ -138,27 +195,12 @@ std::expected<std::unique_ptr<Terminal>, std::string> Terminal::start(openhal::t
     state->posts = std::move(posts);
     state->changed = std::move(changed);
     state->screen = term::Screen{size.rows, size.cols};
-    // The session's thread tells what was written; the interface's thread makes a screen of it, once however much.
+    // The session's thread tells what was written; the interface's thread makes a screen of it.
     const auto output = [weak = std::weak_ptr(state)](std::span<const std::byte> bytes) {
-        const auto held = weak.lock();
-        if (!held || held->gone) return;
-        {
-            const std::scoped_lock guard{held->guard};
-            held->written.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-            if (std::exchange(held->posted, true)) return;
-        }
-        held->posts([weak] {
-            if (const auto now = weak.lock(); now && !now->gone) now->take();
-        });
+        if (const auto held = weak.lock()) held->hears({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
     };
     const auto ended = [weak = std::weak_ptr(state)](openhal::terminal::Status status) {
-        if (const auto held = weak.lock(); held && !held->gone)
-            held->posts([weak, status] {
-                if (const auto now = weak.lock(); now && !now->gone) {
-                    now->status = status;
-                    now->take();
-                }
-            });
+        if (const auto held = weak.lock(); held && !held->is_gone()) held->ends(status);
     };
     auto session = openhal::terminal::pty::run(program, size, output, ended);
     if (!session) return std::unexpected(session.error());
@@ -170,7 +212,11 @@ std::expected<std::unique_ptr<Terminal>, std::string> Terminal::start(openhal::t
 
 Terminal::~Terminal() {
     if (!state_) return;
-    state_->gone = true;
+    {
+        const std::scoped_lock held{state_->guard};
+        state_->gone = true;
+    }
+    state_->room.notify_all();    // (the session's thread may wait for room: nothing more is read)
     state_->changed = {};
     state_->session.reset();    // ends the program and waits for it
 }
@@ -191,7 +237,7 @@ void Terminal::note(std::string_view line) {
         const std::scoped_lock guard{state_->guard};
         state_->written += std::format("\r\n\x1b[0;2m{}\x1b[0m\r\n", line);
     }
-    state_->take();
+    (void)state_->take();
 }
 
 std::string bytes_of_key(std::string_view name, bool shift, bool ctrl, bool alt, bool application_cursor) {

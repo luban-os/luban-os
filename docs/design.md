@@ -37,9 +37,9 @@ Phone                        Mui tapped                    Mui held
 
 | Page | What is in it |
 |---|---|
-| Title bar | Mui (opens the first card), terminal tabs (each as wide as the others, narrower as they grow in number; in a crowd only the one shown has a close button), `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons, at the end on every system, or where this system has them (a setting) |
+| Title bar | Mui (opens the first card), terminal tabs (each as wide as the others, narrower as they grow in number; in a crowd only the one shown has a close button), a closed one kept for half a minute to be had back, each for its own time, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons, at the end on every system, or where this system has them (a setting) |
 | Floating Mui (phone) | carried anywhere, left at the nearer side. Tapped, a menu above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings. Held still for 0.2 s, a ring begins, and 0.8 s later her own settings open: colouring, whether she stays on the home screen. A press that is carried draws no ring; one let go within 0.35 s is a tap, later while the ring runs it does nothing. Marked while an agent asks |
-| Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
+| Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program; a program that writes faster than its screen is made waits (at most 1 MiB is kept), and the interface stays responsive |
 | `+` | a press opens a terminal of the system entered by default (or of this machine); held, or with the other button, it drops a menu (a terminal of this machine, one in a system, a new system, the terminal closed last) and turns into a × |
 | First card | the systems, agents, settings |
 | A system | open a terminal; what runs (stop); versions (go back one); at the foot: remove |
@@ -49,7 +49,7 @@ Phone                        Mui tapped                    Mui held
 | This machine | what it cannot do, and what is done instead |
 | A question | who, what, where; no, once, 2 hours, always |
 
-A card is in the middle and as tall as what it says; a system, the permissions and what this machine lacks take the window. A question never changes the main screen's layout. In a wide window its status item offers "once", "no" and "more"; a narrow one says that something is asked and opens the question's page; on a phone Mui is marked, and the menu she drops answers.
+A card is in the middle and as tall as what it says; a system, the permissions and what this machine lacks take the window. A question never changes the main screen's layout. In a wide window its status item offers "once", "no" and "more", "once" only when the whole request fits on its line (the floating Mui's menu likewise): what is let through has been read. A narrow one says that something is asked and opens the question's page; on a phone Mui is marked, and the menu she drops answers.
 
 ### First start
 
@@ -64,7 +64,7 @@ A terminal of the application is a terminal in a Luban system. It begins with a 
 | there is a system | a terminal in the one used last |
 | there was a system, and the package is another | a terminal in which the images are unpacked and `xlings` is put in again, which then enters that system |
 
-On a phone the package carries `luban`: its runner and terminal maker as native libraries, its images as an asset. The first start unpacks the images and installs `xlings` in the same terminal, so that what takes time is seen; later starts skip both. A package built without them says that it has no `luban`. Where packages come from is chosen with the first start by the device's time zone and language, the mainland's mirror in mainland China, and is changed in the settings; a terminal in a system may not change it.
+On a phone the package carries `luban`: its runner and terminal maker as native libraries, its images as an asset. The first start unpacks the images and installs `xlings` in the same terminal, so that what takes time is seen; later starts skip both. Each step looks whether it is done, so a start cut short goes on where it stopped, and only one terminal does it at a time. A package built without them says that it has no `luban`. Where packages come from is chosen with the first start by the device's time zone and language, the mainland's mirror in mainland China, and is changed in the settings; a terminal in a system may not change it.
 
 ## 3. Texture
 
@@ -156,7 +156,7 @@ Android 12 and later allow 32 child processes to all applications together and e
 | `ls`, `ps`, `agent`, `may`, `history`, `setup --check`, `events --wait` | `allow`, `deny`, `stop`: run by the application |
 | | `enter`, `new`, `rm`, `rollback`: run in a terminal tab, where `luban` asks |
 
-The application never adds `--yes`.
+The application never adds `--yes`. An agent acts on the application through its verbs and does not type into it: what is typed reaches a shell. `--agent-input` turns typing on for a run.
 
 ## 7. Targets
 

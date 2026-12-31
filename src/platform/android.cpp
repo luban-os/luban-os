@@ -64,9 +64,11 @@ Device this_device() {
     out.luban = {text(runner), text(programs / "luban.oke")};
 
     const std::string package = text(app.package);
-    out.ready = programs / ".package";
-    std::string unpacked;
-    if (std::ifstream file{out.ready}; file) std::getline(file, unpacked);
+    // Ready once every step below is done, and said of the package it was done for.
+    out.ready = app.files / ".ready";
+    const auto unpacked = programs / ".package";
+    std::string done_for;
+    if (std::ifstream file{out.ready}; file) std::getline(file, done_for);
     // Packages come from the nearer mirror: the mainland's by the device's time zone or language until the person chooses.
     // xlings is told from a run of luban's in no system, where it is the owner's.
     out.package_source = app.files / "package-source";
@@ -74,36 +76,34 @@ Device this_device() {
                           shell_word(text(app.files / ".xlings" / "bin" / "xlings")) + " config --mirror \"$1\" </dev/null", "sh"};
 
     // What the first start does, shown in its terminal: the images unpacked, and xlings, which systems are made of,
-    // installed into the application's own directory (both again with another package).
-    const auto installed = app.files / ".xlings-installed";
-    const bool stale = unpacked != package;
-    if (stale) {
+    // installed into the application's own directory (both again with another package). Each step looks whether it is
+    // already done, so a start that was cut short goes on where it stopped.
+    std::string steps;
+    if (done_for != package) {
         std::filesystem::remove(out.ready, ignored);  // of the package before this one
-        std::filesystem::remove(installed, ignored);
-        const std::string at = shell_word(text(programs));
-        out.prepare += std::format(
+        steps += std::format(
+            "if [ \"$(cat {2} 2>/dev/null)\" != {1} ]; then\n"
             "echo 'Unpacking Luban…'\n"
             "rm -rf {0} && mkdir -p {0}\n"
             "unzip -p {1} assets/luban/programs.tar | tar -x -f - -C {0}\n"
             "chmod +x {0}/machine/xlings/bin/xlings\n"
-            "printf '%s\\n' {1} > {0}/.package\n",
-            at, shell_word(package));
-    }
-    if (stale || !std::filesystem::exists(installed)) {
+            "printf '%s\\n' {1} > {2}\n"
+            "fi\n",
+            shell_word(text(programs)), shell_word(package), shell_word(text(unpacked)));
         // Said inside: `luban run` does not hand the outer environment on. Nobody is asked, so a version already there is
         // put in again and what was installed with it is kept.
         const std::string self_install =
             "XLINGS_NON_INTERACTIVE=1 " + shell_word(text(programs / "machine" / "xlings" / "bin" / "xlings")) + " self install </dev/null";
-        out.prepare += std::format(
+        steps += std::format(
+            "if [ \"$(cat {3} 2>/dev/null)\" != {4} ]; then\n"
             "echo 'Installing xlings…'\n"
-            "{0} {1} run -- /system/bin/sh -c {2} > {4} 2>&1 || {{ cat {4}; exit 1; }}\n"  // (said only where it fails)
-            ": > {3}\n",
-            shell_word(text(runner)), shell_word(text(programs / "luban.oke")), shell_word(self_install), shell_word(text(installed)),
-            shell_word(text(temporary / "xlings-install.log")));
+            "{0} {1} run -- /system/bin/sh -c {2} > {5} 2>&1 || {{ cat {5}; exit 1; }}\n",  // (said only where it fails)
+            shell_word(text(runner)), shell_word(text(programs / "luban.oke")), shell_word(self_install), shell_word(text(out.ready)),
+            shell_word(package), shell_word(text(temporary / "xlings-install.log")));
         // (A mirror that could not be set does not stop the first start.)
         std::string choose;
         for (const auto& word : out.chooses_package_source) choose += " " + shell_word(word);
-        out.prepare += std::format(
+        steps += std::format(
             "source=$(cat {0} 2>/dev/null || :)\n"
             "[ -n \"$source\" ] || case \"$(getprop persist.sys.timezone) $(getprop persist.sys.locale) $(getprop ro.product.locale)\" in\n"
             "*Asia/Shanghai*|*Asia/Chongqing*|*Asia/Urumqi*|*zh-CN*|*zh-Hans-CN*) source=CN ;;\n"
@@ -112,8 +112,9 @@ Device this_device() {
             "{1} {2}{3} \"$source\" >> {4} 2>&1 && printf '%s\\n' \"$source\" > {0}\n",
             shell_word(text(out.package_source)), shell_word(text(runner)), shell_word(text(programs / "luban.oke")), choose,
             shell_word(text(temporary / "xlings-install.log")));
+        steps += std::format("printf '%s\\n' {0} > {1}\nfi\n", shell_word(package), shell_word(text(out.ready)));
     }
-    if (!out.prepare.empty()) out.prepare = "set -e\n" + out.prepare;
+    if (!steps.empty()) out.prepare = "set -e\n" + one_at_a_time(app.files / ".preparing", steps);
     return out;
 }
 

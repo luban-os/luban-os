@@ -31,4 +31,14 @@ luban::os::Facts facts(bool asks) {
     return out;
 }
 
+// The same, with the one request saying `what`.
+luban::os::Facts facts_asking(std::string_view what) {
+    constexpr std::string_view said = "start /usr/bin/true beside what asks for it, in `direct`, where it may do all that its owner may";
+    std::string may{kMay};
+    may.replace(may.find(said), said.size(), what);
+    auto out = facts(true);
+    out.may = json(may);
+    return out;
+}
+
 }  // namespace answers

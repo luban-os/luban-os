@@ -93,7 +93,7 @@ UTest Device__APackageCarriesLubanAndXlings{"Device.APackageCarriesLubanAndXling
     Device has{.luban = {"/usr/bin/luban"}, .sh = {"/bin/sh", "-c"}};
     carries(has, beside, home);
     expect(has.luban.size() == 1 && has.luban.front() == "/usr/bin/luban") << has.luban.front();
-    expect(has.prepare.contains("self install") && has.ready == home / ".xlings" / "bin" / ("xlings" + exe)) << has.prepare;
+    expect(has.prepare.contains("self install") && has.ready == home / ".luban-os-installed") << "ready after the last step" << has.prepare;
     // It has neither: both are the package's.
     Device none{.sh = {"/bin/sh", "-c"}};
     carries(none, beside, home);

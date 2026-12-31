@@ -10,7 +10,7 @@ std::optional<std::filesystem::path> kept_in(const luban::os::Device& device) {
     for (const auto& [name, value] : device.environment)
         if (name == "HOME" && value) return std::filesystem::path(*value) / ".config" / "luban-os";
     if (const auto config = mcpplibs::os::env::get("XDG_CONFIG_HOME"); config && !config->empty()) return std::filesystem::path(*config) / "luban-os";
-    if (const auto home = mcpplibs::os::env::get("HOME"); home && !home->empty()) return std::filesystem::path(*home) / ".config" / "luban-os";
+    if (const auto home = luban::os::home_directory(); !home.empty()) return std::filesystem::path(home) / ".config" / "luban-os";
     return std::nullopt;
 }
 

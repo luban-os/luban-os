@@ -19,7 +19,7 @@ case "$1 $2" in
   "--version --json") echo '{"version": "0"}' ;;
   "--json ls")
     if [ -f "$here/main" ]; then echo '{"systems": [{"name": "main", "edition": "'"$(cat "$here/main")"'"}]}'; else echo '{"systems": []}'; fi ;;
-  "new main") echo "$4" > "$here/main" ;;
+  "new "*) echo "$4" > "$here/$2" ;;
   "run --in") sh -n -c "$7" || exit 1; name=${3#system:}
     printf "$9" "Test Linux"
     printf 'inside %s (%s)\n' "$name" "$(cat "$here/$name")"; sleep 30 ;;
@@ -80,6 +80,10 @@ UTest FirstStart__ACoreSystemIsMadeAndGoneInto{"FirstStart.ACoreSystemIsMadeAndG
         expect(app.screen().contains("unpacking")) << app.screen();
         expect(host.bounds("edition.core").width == 0.0f);
         expect(app.terminals() == 1u);
+        // Once done it is not done again: another system is made without it.
+        (void)host.runtime().invoke("os.system.create", {.args = omui::Value{}.set("edition", std::string("core"))});
+        expect(fatal(host.wait([&] { host.settle(); return app.screen().contains("inside main2"); }))) << app.screen();
+        expect(!app.screen().contains("unpacking")) << app.screen();
         spec.teardown(host.runtime());
     }
     {

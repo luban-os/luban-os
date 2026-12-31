@@ -56,11 +56,11 @@ export default view("bar", row({ id: "bar", themeScope: "bar", width: "100%", he
     ]),
   ]),
   box({ id: "bar.room", grow: 1, minWidth: 8 }),
-  when(banner.question.gt(0).and(narrow.eq(false)), row({ id: "ask", height: 30, gap: 6, align: "center", paddingLeft: 9, paddingRight: 2, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning", shrink: 1, minWidth: 0 }, [
+  when(banner.question.gt(0).and(narrow.eq(false)), row({ id: "ask", height: 30, gap: 6, align: "center", paddingLeft: 9, paddingRight: 2, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning", shrink: select(banner.whole, 0, 1), minWidth: 0 }, [
     icon({ id: "ask.icon", name: "shield_ask", size: 15, color: "warning" }),
     text({ id: "ask.who", text: banner.title, style: "label", wrap: false }),
-    text({ id: "ask.what", text: banner.what, style: "caption", color: "text_muted", wrap: false, maxLines: 1, maxWidth: 300, shrink: 1, minWidth: 0 }),
-    answer("once", "os.once", "accent", "on_accent"),
+    text({ id: "ask.what", text: banner.what, style: "caption", color: "text_muted", wrap: false, maxLines: 1, maxWidth: 300, shrink: select(banner.whole, 0, 1), minWidth: 0 }),
+    when(banner.whole, answer("once", "os.once", "accent", "on_accent")),    // (only for a request read whole)
     answer("deny", "os.deny", "surface_variant", "text"),
     toolButton({ id: "ask.more", label: tr("os.more"), width: 26, height: 26, onActivated: run("os.question", { question: banner.question }) }, [icon({ id: "ask.more.icon", name: "chevron_down", size: 14, color: "text_muted" })]),
   ])),

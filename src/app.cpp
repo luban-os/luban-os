@@ -21,6 +21,7 @@ constexpr float      kNarrowBelow = 720.0f;
 constexpr float      kCard = 440.0f;    // how wide a card is where there is room
 constexpr float      kTabToClose = 120.0f;    // a tab narrower than this has a close button only when shown
 constexpr auto       kReopenFor = omui::seconds(30);    // how long a closed terminal can be had back
+constexpr int        kWholeColumns = 40;    // of a request: what the title bar shows whole
 constexpr std::string_view kEdition = "core";  // what the first start makes, without asking
 // What runs in a system for its terminal: the welcome in place of all that was said before it ($1 beside Mui, $2 where
 // the terminal is narrower), then the system's own shell as a person's comes (fish without its own greeting), in that
@@ -48,6 +49,19 @@ std::int64_t int_of(const Value& value, std::string_view key) {
 }
 std::int64_t now_seconds() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+// Whether a request is read whole on a line of the title bar (a wide character takes two columns). One that is not is
+// let through only where all of it is shown.
+bool fits_a_line(std::string_view words) {
+    int columns = 0;
+    for (const char byte : words) {
+        const auto unit = static_cast<unsigned char>(byte);
+        if (byte == '\n') return false;
+        if ((unit & 0xC0) == 0x80) continue;    // (the rest of a character counted)
+        columns += unit < 0x80 ? 1 : 2;
+    }
+    return columns <= kWholeColumns;
 }
 
 // Says where it is laid out, how large, and whether it is drawn dark: the views take another shape below a width, the
@@ -97,9 +111,12 @@ struct App::State {
     omui::Runtime*              runtime { nullptr };
     std::unique_ptr<Client>     client;
     std::vector<std::unique_ptr<Open>> open;
-    // The one closed last, by hand, its program still running: had back, or ended when its time is over.
-    std::unique_ptr<Open> aside;
-    std::uint64_t         aside_ends { 0 };
+    // One closed by hand, its program still running: had back, or ended when its time is over.
+    struct Aside {
+        std::unique_ptr<Open> one;
+        std::uint64_t         ends { 0 };
+    };
+    std::vector<Aside> aside;    // the one closed last at the end
     std::int64_t                front { 0 }, made { 0 };
     openhal::terminal::Size     size { 80, 24 };
     Facts                       facts;
@@ -130,7 +147,7 @@ struct App::State {
     omui::Signal<omui::WindowFrameLook>     frame_look = omui::signal<omui::WindowFrameLook>(omui::WindowFrameLook::standard);
     omui::Signal<Value> face = omui::signal<Value>(Value(std::string("resting")));
     omui::Signal<Value> dark = omui::signal<Value>(Value(false));
-    omui::Signal<Value> banner = omui::signal<Value>(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}));
+    omui::Signal<Value> banner = omui::signal<Value>(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}).set("whole", false));
     omui::Signal<Value> question = omui::signal<Value>(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}).set("where", std::string{}));
     omui::Signal<Value> mods = omui::signal<Value>(Value{}.set("ctrl", false).set("alt", false));
     omui::Signal<Value> chosen_one = omui::signal<Value>(Value{}.set("name", std::string{}).set("about", std::string{}).set("runs", 0).set("versions", 0));
@@ -183,7 +200,7 @@ struct App::State {
         one->called = one->system.empty() ? mcpplibs::os::fs::generic_utf8(program.filename()) : std::string("shell");
         if (options.programs) {
             openhal::terminal::Program starts{.argv = std::move(argv), .env = {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"}}, .cwd = {}};
-            if (const auto home = mcpplibs::os::env::get("HOME")) starts.cwd = *home;
+            if (const auto home = home_directory(); !home.empty()) starts.cwd = home;
             for (const auto& [name, value] : options.device.environment) {
                 if (value) starts.env.emplace_back(name, *value);
                 if (name == "HOME" && value) starts.cwd = *value;
@@ -205,7 +222,11 @@ struct App::State {
         shows_tabs();
     }
     void changed(std::int64_t id) {
-        if (aside && aside->id == id && aside->terminal->ended()) return drops_aside();
+        for (const Aside& each : aside)
+            if (each.one->id == id) {
+                if (each.one->terminal->ended()) drops_aside(id);
+                return;
+            }
         const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
         if (found == open.end()) return;
         auto& one = **found;
@@ -242,26 +263,31 @@ struct App::State {
     // A program that is over takes its tab with it.
     void closes(std::int64_t id) { lets_end(takes(id)); }
     // A tab closed by hand, or by an agent: as a browser's, it can be had back. Its program runs on for a while, out of
-    // sight, and is ended when that is over or another is closed (only one is kept: a phone counts its processes).
+    // sight, and is ended when that is over. Every one closed has its own while: a close never ends another early
+    // (nothing is started by keeping it, so a phone has no more processes than before the close).
     void sets_aside(std::int64_t id) {
         auto taken = takes(id);
         if (!taken) return;
-        drops_aside();
-        aside = std::move(taken);
+        const auto ends = runtime->after(kReopenFor, [this, id] { drops_aside(id); });
+        aside.push_back({std::move(taken), ends});
         reopens.set(Value(true));
-        aside_ends = runtime->after(kReopenFor, [this] { aside_ends = 0, drops_aside(); });
     }
-    void drops_aside() {
-        if (aside_ends) runtime->cancel(std::exchange(aside_ends, 0));
-        lets_end(std::move(aside));
-        reopens.set(Value(false));
+    void drops_aside(std::int64_t id) {
+        const auto found = std::ranges::find(aside, id, [](const Aside& each) { return each.one->id; });
+        if (found == aside.end()) return;
+        runtime->cancel(found->ends);
+        lets_end(std::move(found->one));
+        aside.erase(found);
+        reopens.set(Value(!aside.empty()));
     }
     void reopen() {
-        if (!aside) return;
-        if (aside_ends) runtime->cancel(std::exchange(aside_ends, 0));
-        front = to_focus = aside->id;
-        open.push_back(std::move(aside));
-        reopens.set(Value(false));
+        if (aside.empty()) return;
+        Aside last = std::move(aside.back());
+        aside.pop_back();
+        runtime->cancel(last.ends);
+        front = to_focus = last.one->id;
+        open.push_back(std::move(last.one));
+        reopens.set(Value(!aside.empty()));
         turns_card({});
         turned.set(turned.peek() + 1);
         shows_tabs();
@@ -358,8 +384,11 @@ struct App::State {
                       .set("missing", static_cast<std::int64_t>(missing.size()))
                       .set("grants", grants)
                       .set("version", text_of(facts.version, "version")));
-        if (questions.empty()) banner.set(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}));
-        else banner.set(Value{}.set("question", int_of(questions.front().fields, "question")).set("title", text_of(questions.front().fields, "title")).set("what", text_of(questions.front().fields, "what")));
+        if (questions.empty()) banner.set(Value{}.set("question", 0).set("title", std::string{}).set("what", std::string{}).set("whole", false));
+        else {
+            const auto what = text_of(questions.front().fields, "what");
+            banner.set(Value{}.set("question", int_of(questions.front().fields, "question")).set("title", text_of(questions.front().fields, "title")).set("what", what).set("whole", fits_a_line(what)));
+        }
         looks_like();
         if (known()) settles(names);
     }
@@ -423,9 +452,13 @@ struct App::State {
     // A system of an edition, made and entered in a terminal, where what luban says and asks is read and answered.
     void creates(const std::string& edition) {
         if (options.device.luban.empty()) return;
+        // A name no system has: of those luban listed, and of those gone into or being made since.
+        const auto taken = [this](const std::string& name) {
+            return std::ranges::any_of(runtime->model("systems").rows(), [&](const Row& row) { return text_of(row.fields, "name") == name; })
+                || std::ranges::any_of(open, [&](const auto& each) { return each->system == name && each->terminal && !each->terminal->ended(); });
+        };
         std::string name = "main";
-        for (int i = 2; std::ranges::any_of(runtime->model("systems").rows(), [&](const Row& row) { return text_of(row.fields, "name") == name; }); ++i)
-            name = std::format("main{}", i);
+        for (int i = 2; taken(name); ++i) name = std::format("main{}", i);
         const auto words = luban_words({"new", name, "--edition", edition});
         settled = tried = true;
         go("");
@@ -445,7 +478,7 @@ struct App::State {
     // begun once it can be. What takes time is seen, in one place.
     void prepares_then(const std::string& system, const std::string& then) {
         auto argv = options.device.sh;
-        argv.push_back(options.device.prepare + then);
+        argv.push_back((usable() ? std::string{} : options.device.prepare) + then);
         settled = true;
         open_terminal(system, std::move(argv));
         await();
@@ -628,6 +661,8 @@ struct App::State {
         dark.set(Value(is_dark));
         for (auto& each : open)
             if (each->terminal) each->terminal->recolour(Palette::of(is_dark));
+        for (auto& each : aside)
+            if (each.one->terminal) each.one->terminal->recolour(Palette::of(is_dark));
         stays_afloat();
     }
     void choose(std::string name) {
@@ -1023,6 +1058,7 @@ struct App::State {
         if (options.device.phone) floats(std::nullopt);
         floating.reset();
         client.reset();
+        aside.clear();    // (their sessions post to the queue: ended while it is there)
         open.clear();
         views.clear();
         runtime = nullptr;
@@ -1039,6 +1075,9 @@ omui::AppSpec App::spec() {
     omui::AppSpec out;
     out.id = "org.luban.os";
     out.title = "Luban OS";
+    // An agent asks for what the verbs offer; it does not type. What is typed here reaches a shell, where one could let
+    // itself through; `--agent-input` turns it on for a run.
+    out.agent_input = false;
     out.size = {1180, 760};
     out.theme = brand_theme(false);
     out.dark_theme = brand_theme(true);

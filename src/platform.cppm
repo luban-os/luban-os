@@ -60,5 +60,10 @@ void carries(Device& device, const std::filesystem::path& beside, const std::fil
 
 // A word as a shell reads it back.
 [[nodiscard]] std::string shell_word(std::string_view word);
+// Shell lines that run `body` in one terminal at a time (a lock directory `lock`, kept by a process that lives): what
+// prepares this machine is not done twice over.
+[[nodiscard]] std::string one_at_a_time(const std::filesystem::path& lock, std::string_view body);
+// The person's home directory, as the environment says it (`HOME`, on Windows `USERPROFILE`); empty where it does not.
+[[nodiscard]] std::string home_directory();
 
 }  // namespace luban::os

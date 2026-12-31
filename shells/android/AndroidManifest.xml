@@ -4,6 +4,8 @@
     <uses-sdk android:minSdkVersion="{{min_sdk}}" android:targetSdkVersion="{{target_sdk}}"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- The floating Mui over other applications; shown only where the person allows it in the system's settings. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <!-- luban's runner and terminal maker are native libraries, unpacked at the installation: Android starts files
          from there alone. -->
     <application android:label="{{label}}" android:icon="@drawable/ic_launcher" android:hasCode="true" android:extractNativeLibs="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

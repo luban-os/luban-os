@@ -32,7 +32,7 @@ export default view("panel", column({ id: "panel", width, gap: 2, padding: 4 }, 
     ]),
     text({ id: "ask.what", text: banner.what, style: "caption", color: "text_muted", maxLines: 2 }),
     row({ id: "ask.answers", gap: 8, width: "100%" }, [
-      button({ id: "ask.once", text: tr("os.once"), variant: "primary", grow: 1, onActivated: run("os.answer", { question: banner.question, answer: "once" }) }),
+      when(banner.whole, button({ id: "ask.once", text: tr("os.once"), variant: "primary", grow: 1, onActivated: run("os.answer", { question: banner.question, answer: "once" }) })),
       button({ id: "ask.deny", text: tr("os.deny"), variant: "secondary", grow: 1, onActivated: run("os.answer", { question: banner.question, answer: "deny" }) }),
       button({ id: "ask.more", text: tr("os.more"), variant: "ghost", onActivated: run("os.question", { question: banner.question }) }),
     ]),

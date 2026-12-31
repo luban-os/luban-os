@@ -2,6 +2,7 @@ module luban.os;
 
 import std;
 import mcpplibs.os.env;
+import mcpplibs.os.platform;
 import mcpplibs.os.fs;
 import mcpplibs.os.process;
 import omui.core;
@@ -12,8 +13,8 @@ namespace process = mcpplibs::os::process;
 std::optional<std::filesystem::path> find_luban() {
     if (const auto said = mcpplibs::os::env::get("LUBAN"); said && !said->empty()) return mcpplibs::os::fs::from_utf8(*said);
     if (const auto found = mcpplibs::os::env::find_executable("luban")) return *found;
-    if (const auto home = mcpplibs::os::env::get("HOME"); home) {
-        const auto there = mcpplibs::os::fs::from_utf8(*home) / ".xlings" / "bin" / "luban";
+    if (const auto home = home_directory(); !home.empty()) {
+        const auto there = mcpplibs::os::fs::from_utf8(home) / ".xlings" / "bin" / (mcpplibs::os::is_windows ? "luban.exe" : "luban");
         if (std::filesystem::exists(there)) return there;
     }
     return std::nullopt;

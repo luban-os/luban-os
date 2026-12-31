@@ -10,6 +10,7 @@ import luban.os;
 
 namespace answers {
 luban::os::Facts facts(bool asks);    // answers.cpp
+luban::os::Facts facts_asking(std::string_view what);
 }
 
 using namespace mcpplibs::mtest;
@@ -135,8 +136,14 @@ UTest Pages__TheAvatarShowsTheState{"Pages.TheAvatarShowsTheState", tag{"pages"}
     expect(without.app.face() == Face::asleep);
 
     Shown shown{kWide};
+    // A request not read whole on the title bar is let through only where all of it is shown.
     shown.tells(answers::facts(true));
-    expect(shown.app.face() == Face::looking && shown.sees("ask.once"));
+    expect(shown.app.face() == Face::looking && shown.sees("ask.more") && !shown.sees("ask.once"));
+    expect(shown.host.click("ask.more"));
+    shown.host.settle();
+    expect(shown.sees("question.once"));
+    shown.tells(answers::facts_asking("run make"));
+    expect(fatal(shown.sees("ask.once"))) << "a short one is read whole";
     expect(shown.host.click("ask.once"));
     shown.host.settle(omui::seconds(0.2));
     shown.app.told(answers::facts(false));
@@ -203,7 +210,7 @@ UTest Pages__APhoneFloatsMuiInPlaceOfTheBar{"Pages.APhoneFloatsMuiInPlaceOfTheBa
     expect(std::abs(shown.host.bounds("mui").y - left_there.y) < 1) << shown.host.bounds("mui").y;
 
     // Something waits: marked on it, and answered in what it drops.
-    shown.tells(answers::facts(true));
+    shown.tells(answers::facts_asking("run make"));
     expect(shown.sees("mui.mark"));
     expect(shown.host.click("mui"));
     shown.host.settle();
