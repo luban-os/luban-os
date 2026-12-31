@@ -18,7 +18,7 @@
   "floating_allow": "Allow",
   "floating_no": "No, thanks",
   "floating_off": "Leave the home screen",
-  "menu": "Systems, agents and settings", "terminal": "Terminal", "ended_signal": "The program was ended by signal {$code}.", "ended_status": "The program ended with status {$code}.", "ended_by_android": "Android ends what an application runs past 32 processes. Run fewer at once, or turn on Developer options → Disable child process restrictions.", "new_terminal": "New terminal", "this_machine": "This machine's terminal", "open_in": "In {$name}",
+  "menu": "Systems, agents and settings", "terminal": "Terminal", "ended_signal": "The program was ended by signal {$code}.", "ended_status": "The program ended with status {$code}.", "ended_by_android": "Android ends what an application runs past 32 processes. Run fewer at once, or turn on Developer options → Disable child process restrictions.", "new_terminal": "New terminal", "reopen_tab": "Reopen closed terminal", "this_machine": "This machine's terminal", "open_in": "In {$name}",
   "welcome_install": "Install", "welcome_leave": "Leave  ",
   "close": "Close", "back": "Back", "more": "More",
   "once": "Once", "two_hours": "For 2 hours", "always": "Always", "deny": "No",

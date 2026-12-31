@@ -18,7 +18,7 @@
   "floating_allow": "去允许",
   "floating_no": "不用",
   "floating_off": "从桌面上移开",
-  "menu": "系统、Agent 与设置", "terminal": "终端", "ended_signal": "程序被信号 {$code} 结束。", "ended_status": "程序以状态 {$code} 结束。", "ended_by_android": "Android 会结束应用超出 32 个的子进程。请减少同时运行的任务，或在开发者选项中打开“停用子进程限制”。", "new_terminal": "新建终端", "this_machine": "本机终端", "open_in": "在 {$name} 中打开",
+  "menu": "系统、Agent 与设置", "terminal": "终端", "ended_signal": "程序被信号 {$code} 结束。", "ended_status": "程序以状态 {$code} 结束。", "ended_by_android": "Android 会结束应用超出 32 个的子进程。请减少同时运行的任务，或在开发者选项中打开“停用子进程限制”。", "new_terminal": "新建终端", "reopen_tab": "重新打开刚关闭的终端", "this_machine": "本机终端", "open_in": "在 {$name} 中打开",
   "welcome_install": "装软件", "welcome_leave": "离开　",
   "close": "关闭", "back": "返回", "more": "更多",
   "once": "这一次", "two_hours": "2 小时内", "always": "总是", "deny": "拒绝",

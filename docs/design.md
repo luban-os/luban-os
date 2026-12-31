@@ -37,7 +37,7 @@ Phone                        Mui tapped                    Mui held
 
 | Page | What is in it |
 |---|---|
-| Title bar | Mui (opens the first card), terminal tabs, `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons, at the end on every system, or where this system has them (a setting) |
+| Title bar | Mui (opens the first card), terminal tabs (each as wide as the others, narrower as they grow in number; in a crowd only the one shown has a close button), `+`; a status item while an agent asks; agents, systems and settings at the end; the framework draws the window's buttons, at the end on every system, or where this system has them (a setting) |
 | Floating Mui (phone) | carried anywhere, left at the nearer side. Tapped, a menu above or below it: the question (once, no, more), the terminals, a new one, agents, systems, settings. Held still for 0.2 s, a ring begins, and 0.8 s later her own settings open: colouring, whether she stays on the home screen. A press that is carried draws no ring; one let go within 0.35 s is a tap, later while the ring runs it does nothing. Marked while an agent asks |
 | Terminal | the terminal; a right-press menu copies, pastes, selects all; `Ctrl+C` copies a selection, else goes to the program |
 | `+` menu | a terminal of this machine, one in a system, a new system |
@@ -97,7 +97,7 @@ omui's style and hanim decide how a change moves; the application states only wh
 
 | Change | Shown as |
 |---|---|
-| a card opens | grows from the middle, the page dimmed; a press outside it or Esc closes it |
+| a card opens | grows from the middle; a press outside it or Esc closes it, and reaches what was pressed |
 | a menu opens | grows from its button |
 | a terminal opens or closes | its tab grows in or folds away, the others move to their places |
 | a question arrives | the bar drops from the top, the terminal giving it room |

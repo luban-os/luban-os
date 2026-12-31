@@ -89,3 +89,86 @@ UTest Terminal__TabsStayWhereTheyAre{"Terminal.TabsStayWhereTheyAre", tag{"termi
     bar.reset();
     spec.teardown(host.runtime());
 }};
+
+// More tabs than have room at their widest narrow together, as a browser's do; every one stays in the bar and can be
+// shown and closed.
+UTest Terminal__AClosedTabCanBeHadBackForAWhile{"Terminal.AClosedTabCanBeHadBackForAWhile", tag{"terminal"}, [] {
+    App            app{{.device = {.shell = {"/bin/sh"}}, .programs = false}};
+    auto           spec = app.spec();
+    omui::Headless host{{.size = {800, 600}}};
+    spec.components();
+    spec.setup(host.runtime());
+    host.mount("main", spec.view());
+    std::shared_ptr<void> bar;
+    if (spec.bar) bar = spec.bar.frame(host.runtime(), spec.frame);
+    host.settle();
+    (void)host.runtime().invoke("os.tab.new", {.args = omui::Value{}.set("system", std::string{})});
+    host.settle();
+    const auto tabs = [&] {
+        std::size_t count = 0;
+        host.runtime().walk([&](omui::NodeId node, int) { count += host.runtime().path(node).ends_with("tabs.title"); });
+        return count;
+    };
+    const auto before = tabs();
+    expect(host.click("tabs.close"));
+    host.settle();
+    expect(tabs() + 1 == before) << "a press on the close button closes it" << tabs() << before;
+    (void)host.runtime().invoke("os.tab.reopen", {});
+    host.settle();
+    expect(tabs() == before);
+    expect(host.click("tabs.close"));
+    host.settle();
+    host.advance(omui::seconds(31));
+    host.settle();
+    (void)host.runtime().invoke("os.tab.reopen", {});
+    host.settle();
+    expect(tabs() + 1 == before) << "its time is over" << tabs();
+    bar.reset();
+    spec.teardown(host.runtime());
+}};
+
+UTest Terminal__ManyTabsShareTheBarAndCanBeClosed{"Terminal.ManyTabsShareTheBarAndCanBeClosed", tag{"terminal"}, [] {
+    App            app{{.device = {.shell = {"/bin/sh"}}, .programs = false}};
+    auto           spec = app.spec();
+    omui::Headless host{{.size = {800, 600}}};
+    spec.components();
+    spec.setup(host.runtime());
+    host.mount("main", spec.view());
+    std::shared_ptr<void> bar;
+    if (spec.bar) bar = spec.bar.frame(host.runtime(), spec.frame);
+    host.settle();
+    for (int i = 0; i < 16; ++i) {
+        (void)host.runtime().invoke("os.tab.new", {.args = omui::Value{}.set("system", std::string{})});
+        host.settle();
+    }
+    const auto named = [&](std::string_view id) {
+        std::vector<std::string> all;
+        host.runtime().walk([&](omui::NodeId node, int) {
+            if (const auto path = host.runtime().path(node); path.ends_with(id) && host.bounds(path).width > 0) all.push_back(path);
+        });
+        return all;
+    };
+    const auto tabs = named("tabs.show");
+    expect(fatal(tabs.size() == 16u)) << tabs.size();
+    for (const auto& tab : tabs) expect(host.bounds(tab).right() <= host.bounds("top.new").x + 0.5f) << tab << host.bounds(tab).right();
+    auto closes = named("tabs.close");
+    expect(fatal(closes.size() == 1u)) << "in a crowd, the one shown" << closes.size();
+    expect(host.click(closes.front()));
+    host.settle();
+    expect(named("tabs.show").size() == 15u);
+    expect(host.click(named("tabs.show").front()));    // another is shown, and closed
+    host.settle();
+    closes = named("tabs.close");
+    expect(fatal(closes.size() == 1u));
+    expect(host.click(closes.front()));
+    host.settle();
+    expect(named("tabs.show").size() == 14u);
+    (void)host.runtime().invoke("os.tab.reopen", {});    // the one closed last, as it was
+    host.settle();
+    expect(named("tabs.show").size() == 15u);
+    (void)host.runtime().invoke("os.tab.reopen", {});    // there is no other to have back
+    host.settle();
+    expect(named("tabs.show").size() == 15u);
+    bar.reset();
+    spec.teardown(host.runtime());
+}};

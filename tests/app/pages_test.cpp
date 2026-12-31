@@ -403,3 +403,20 @@ UTest Pages__TheBarTurnsTheCardFromPageToPage{"Pages.TheBarTurnsTheCardFromPageT
     expect(!shown.sees("settings.all"));
     opens("status.agents", "agents");
 }};
+
+UTest Pages__APressOutsideTheCardClosesIt{"Pages.APressOutsideTheCardClosesIt", tag{"pages"}, [] {
+    Shown shown{kWide};
+    shown.tells(answers::facts(false));
+    expect(shown.host.click("status.settings"));
+    shown.host.settle();
+    expect(fatal(shown.sees("settings.all")));
+    expect(shown.host.click("status.settings.words") || shown.host.click("status.systems"));    // the bar turns it to another
+    shown.host.settle();
+    expect(shown.sees("home.all"));
+    shown.host.click(omui::Point{30, kWide.height - 30});    // on the terminal, beside the card
+    shown.host.settle();
+    expect(!shown.sees("home.all")) << "a press outside closes it";
+    expect(shown.host.click("top.avatar"));
+    shown.host.settle();
+    expect(shown.sees("home.all")) << "and it opens again";
+}};

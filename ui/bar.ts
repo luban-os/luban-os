@@ -1,10 +1,11 @@
 // bar: the window's title bar and the system's status bar in one (on a phone, the first row). Mui at the start, then the
 // terminals that are open; at the end what the system says — an agent asking above all, then agents, systems and
 // settings, each an icon and at most a few words. Its empty parts move the window.
-import { box, column, each, given, icon, menu, menuItem, model, row, run, scrollView, select, set, signal, slot, text, toolButton, tr, view, when } from "openmui";
+import { box, column, each, given, icon, menu, menuItem, model, row, run, select, set, signal, slot, text, toolButton, tr, view, when } from "openmui";
 
 const banner = given("banner", {}), narrow = given("narrow", false), touch = given("touch", false), luban = given("luban", {});
 const room = given("bar_room", { start: 0, end: 0 });
+const reopens = given("reopens", false);
 const adding = signal(false, "adding");
 
 const side = select(touch, 40, 30);
@@ -25,30 +26,31 @@ const answer = (word: string, label: string, ground: string, ink: string) => too
 );
 
 export default view("bar", row({ id: "bar", themeScope: "bar", width: "100%", height: "100%", align: "center", gap: 4, paddingLeft: room.start.add(6), paddingRight: room.end.add(6), background: "surface_variant", windowArea: "drag" }, [
-  toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, onActivated: run("os.page", { to: "home" }) }, [slot("avatar")]),
-  // The tabs stand on the bar's foot; the one shown is the content's own ground (its scope `tab`), joined to what is below.
-  scrollView({ id: "tabs", shrink: 1, minWidth: 0, height: "100%", horizontal: true, vertical: false }, [
-    row({ id: "tabs.row", gap: 2, height: "100%", align: "end" }, [
-      each(model("tabs"), (one) => row({ height: 32, align: "center", gap: 2, paddingRight: 3, radii: [10, 10, 0, 0], themeScope: select(one.active, "tab", "bar"), background: select(one.active, "background", "transparent") }, [
-        toolButton({ id: "tabs.show", label: one.title, height: 28, width: "auto", onActivated: run("os.tab.show", { id: one.id }) }, [
-          row({ id: "tabs.face", gap: 7, align: "center", paddingX: 9 }, [
-            box({ id: "tabs.dot", width: 7, height: 7, radius: 4, background: one.color }),
-            text({ id: "tabs.title", text: one.title, style: "label", color: select(one.active, "text", "text_muted"), wrap: false, maxLines: 1, maxWidth: 140 }),
-            when(one.system.ne(""), text({ id: "tabs.system", text: one.system, style: "caption", color: "text_muted", wrap: false })),
-          ]),
-        ]),
-        when(one.active, toolButton({ id: "tabs.close", label: tr("os.close"), width: 22, height: 22, onActivated: run("os.tab.close", { id: one.id }) }, [icon({ id: "tabs.close.icon", name: "close", size: 11, color: "text_muted" })])),
-        // Its place is every tab's, so that showing another moves none.
-        when(one.active.eq(false), box({ id: "tabs.unclosed", width: 22, height: 22 })),
-      ])),
-    ]),
+  toolButton({ id: "top.avatar", label: tr("os.menu"), width: side, height: side, shrink: 0, onActivated: run("os.page", { to: "home" }) }, [slot("avatar")]),
+  // The tabs stand on the bar's foot; the one shown is the content's own ground (its scope `tab`), joined to what is
+  // below. A tab is one button, its ground the whole of it, its close button on it. They share the room as a browser's
+  // do: all as wide as each other, narrower as they grow in number; in a crowd only the one shown has a close button.
+  row({ id: "tabs", shrink: 1, minWidth: 0, height: "100%", align: "end", gap: 2, overflow: "clip" }, [
+    // (An item of a list is named by its key, so its size is here and its id on the button within.)
+    each(model("tabs"), (one) => row({ width: 176, shrink: 1, minWidth: select(one.active, 66, 28), height: 32 }, [toolButton(
+      { id: "tabs.show", label: one.title, width: "100%", height: 32, padding: 0, radius: 10, radii: [10, 10, 0, 0],
+        themeScope: select(one.active, "tab", "bar"), background: select(one.active, "background", "transparent"), onActivated: run("os.tab.show", { id: one.id }) },
+      [row({ id: "tabs.face", width: "100%", height: "100%", gap: 7, align: "center", paddingLeft: 10, paddingRight: 5, overflow: "clip" }, [
+        box({ id: "tabs.dot", width: 7, height: 7, radius: 4, shrink: 0, background: one.color }),
+        text({ id: "tabs.title", text: one.title, style: "label", color: select(one.active, "text", "text_muted"), wrap: false, maxLines: 1, shrink: 1, minWidth: 0 }),
+        when(one.roomy.and(one.system.ne("")), text({ id: "tabs.system", text: one.system, style: "caption", color: "text_muted", wrap: false, maxLines: 1, shrink: 1, minWidth: 0 })),
+        box({ id: "tabs.rest", grow: 1, minWidth: 0 }),
+        when(one.closable, toolButton({ id: "tabs.close", label: tr("os.close"), width: 22, height: 22, padding: 0, radius: 11, shrink: 0, onActivated: run("os.tab.close", { id: one.id }) }, [icon({ id: "tabs.close.icon", name: "close", size: 11, color: "text_muted" })])),
+      ])],
+    )])),
   ]),
-  toolButton({ id: "top.new", label: tr("os.new_terminal"), width: side, height: side, onActivated: set(adding, true) }, [icon({ id: "top.new.icon", name: "plus", size: 16, color: "text_muted" })]),
+  toolButton({ id: "top.new", label: tr("os.new_terminal"), width: side, height: side, shrink: 0, onActivated: set(adding, true) }, [icon({ id: "top.new.icon", name: "plus", size: 16, color: "text_muted" })]),
   menu({ id: "new", open: adding, onClosed: set(adding, false) }, [
     menuItem({ id: "new.shell", text: tr("os.new_terminal"), disabled: luban.home.eq(""), onActivated: run("os.tab.new", { system: luban.home }) }),
     when(luban.machine, menuItem({ id: "new.here", text: tr("os.this_machine"), onActivated: run("os.tab.new", { system: "" }) })),
     each(model("other_systems"), (system) => menuItem({ text: tr("os.open_in", { name: system.name }), onActivated: run("os.tab.new", { system: system.name }) })),
     menuItem({ id: "new.system", text: tr("os.new_system"), onActivated: run("os.system.new") }),
+    when(reopens, menuItem({ id: "new.reopen", text: tr("os.reopen_tab"), onActivated: run("os.tab.reopen") })),
   ]),
   box({ id: "bar.room", grow: 1, minWidth: 8 }),
   when(banner.question.gt(0).and(narrow.eq(false)), row({ id: "ask", height: 30, gap: 6, align: "center", paddingLeft: 9, paddingRight: 2, radius: 8, background: "surface", borderWidth: 1, borderColor: "warning", shrink: 1, minWidth: 0 }, [

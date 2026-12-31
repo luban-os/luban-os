@@ -19,6 +19,8 @@ using omui::Value;
 const omui::Dim      kWhole{mlibs::layout::Length::percent(100)};
 constexpr float      kNarrowBelow = 720.0f;
 constexpr float      kCard = 440.0f;    // how wide a card is where there is room
+constexpr float      kTabToClose = 120.0f;    // a tab narrower than this has a close button only when shown
+constexpr auto       kReopenFor = omui::seconds(30);    // how long a closed terminal can be had back
 constexpr std::string_view kEdition = "core";  // what the first start makes, without asking
 // What runs in a system for its terminal: the welcome in place of all that was said before it ($1 beside Mui, $2 where
 // the terminal is narrower), then the system's own shell as a person's comes (fish without its own greeting), in that
@@ -95,6 +97,9 @@ struct App::State {
     omui::Runtime*              runtime { nullptr };
     std::unique_ptr<Client>     client;
     std::vector<std::unique_ptr<Open>> open;
+    // The one closed last, by hand, its program still running: had back, or ended when its time is over.
+    std::unique_ptr<Open> aside;
+    std::uint64_t         aside_ends { 0 };
     std::int64_t                front { 0 }, made { 0 };
     openhal::terminal::Size     size { 80, 24 };
     Facts                       facts;
@@ -110,6 +115,7 @@ struct App::State {
     omui::Signal<Value> inner = omui::signal<Value>(Value(false));            // it has the way back
     omui::Signal<Value> card_size = omui::signal<Value>(Value{}.set("width", static_cast<double>(kCard)).set("height", std::string("auto")).set("content", 560.0));
     omui::Signal<Value> narrow = omui::signal<Value>(Value(false));
+    omui::Signal<Value> reopens = omui::signal<Value>(Value(false));           // a terminal closed just now can be had back
     omui::Signal<Value> colouring = omui::signal<Value>(Value(std::string("own")));  // Mui's
     omui::Signal<Value> on_desktop = omui::signal<Value>(Value(true));         // a phone: she stays over the home screen
     omui::Signal<Value> phone = omui::signal<Value>(Value(false));
@@ -198,6 +204,7 @@ struct App::State {
         shows_tabs();
     }
     void changed(std::int64_t id) {
+        if (aside && aside->id == id && aside->terminal->ended()) return drops_aside();
         const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
         if (found == open.end()) return;
         auto& one = **found;
@@ -215,21 +222,54 @@ struct App::State {
         terminal.note(omui::translate(status.signalled ? "os.ended_signal" : "os.ended_status", Value{}.set("code", status.code)));
         if (killed && options.device.phone) terminal.note(omui::translate("os.ended_by_android", Value{}));
     }
-    void closes(std::int64_t id) {
+    // The tab goes from the bar; what it held is the caller's.
+    std::unique_ptr<Open> takes(std::int64_t id) {
         const auto found = std::ranges::find(open, id, [](const auto& each) { return each->id; });
-        if (found == open.end()) return;
+        if (found == open.end()) return nullptr;
         const auto at = static_cast<std::size_t>(found - open.begin());
-        // Kept until the frame is over: the grid of this turn still reads its rows.
-        std::shared_ptr<Open> gone = std::move(*found);
+        std::unique_ptr<Open> taken = std::move(*found);
         open.erase(found);
         if (front == id) front = open.empty() ? 0 : open[std::min(at, open.size() - 1)]->id;
-        runtime->queue().post([gone] {});
+        turned.set(turned.peek() + 1);
+        shows_tabs();
+        return taken;
+    }
+    // Kept until the frame is over: the grid of this turn still reads its rows.
+    void lets_end(std::unique_ptr<Open> gone) {
+        if (gone) runtime->queue().post([kept = std::shared_ptr<Open>(std::move(gone))] {});
+    }
+    // A program that is over takes its tab with it.
+    void closes(std::int64_t id) { lets_end(takes(id)); }
+    // A tab closed by hand, or by an agent: as a browser's, it can be had back. Its program runs on for a while, out of
+    // sight, and is ended when that is over or another is closed (only one is kept: a phone counts its processes).
+    void sets_aside(std::int64_t id) {
+        auto taken = takes(id);
+        if (!taken) return;
+        drops_aside();
+        aside = std::move(taken);
+        reopens.set(Value(true));
+        aside_ends = runtime->after(kReopenFor, [this] { aside_ends = 0, drops_aside(); });
+    }
+    void drops_aside() {
+        if (aside_ends) runtime->cancel(std::exchange(aside_ends, 0));
+        lets_end(std::move(aside));
+        reopens.set(Value(false));
+    }
+    void reopen() {
+        if (!aside) return;
+        if (aside_ends) runtime->cancel(std::exchange(aside_ends, 0));
+        front = to_focus = aside->id;
+        open.push_back(std::move(aside));
+        reopens.set(Value(false));
+        turns_card({});
         turned.set(turned.peek() + 1);
         shows_tabs();
     }
     void shows_tabs() {
         if (!runtime) return;
         std::vector<Row> rows;
+        // A crowd: a tab's share of the bar (less what stands beside the tabs) is too narrow to close it from.
+        const bool crowded = static_cast<float>(open.size()) * kTabToClose > wide - (narrow.peek().as_bool() ? 140.0f : 360.0f);
         for (const auto& each : open) {
             auto title = each->terminal ? each->terminal->title() : std::string{};
             if (title.empty()) title = each->called;
@@ -238,7 +278,9 @@ struct App::State {
                                                                  .set("title", title)
                                                                  .set("system", each->system)
                                                                  .set("color", each->system.empty() ? std::string("#8a8f98") : colour_of(each->system))
-                                                                 .set("active", each->id == front)});
+                                                                 .set("active", each->id == front)
+                                                                 .set("closable", each->id == front || !crowded)
+                                                                 .set("roomy", !crowded)});
         }
         put("tabs", std::move(rows));
     }
@@ -628,7 +670,8 @@ struct App::State {
             turned.set(turned.peek() + 1);
             shows_tabs();
         });
-        verb("os.tab.close", "Close a terminal and end its program", irreversible, {{"id", "number"}}, false, [this](const Value& a) { closes(int_of(a, "id")); });
+        verb("os.tab.close", "Close a terminal; for half a minute it can be had back, then its program is ended", reversible, {{"id", "number"}}, false, [this](const Value& a) { sets_aside(int_of(a, "id")); });
+        verb("os.tab.reopen", "Have back the terminal closed last, as it was", reversible, {}, false, [this](const Value&) { reopen(); });
         verb("os.key", "Press a key of the row under the terminal", external, {{"key", "string"}}, true, [this](const Value& a) {
             const auto key = text_of(a, "key");
             if (key == "ctrl" || key == "alt") {
@@ -670,7 +713,7 @@ struct App::State {
             const std::map<std::string_view, omui::Signal<Value>> given{{"page", page}, {"carded", carded}, {"title", title}, {"inner", inner}, {"card_size", card_size}, {"touch", touch}, {"narrow", narrow}, {"look", look}, {"banner", banner},
                                                                         {"question", question}, {"mods", mods}, {"chosen", chosen_one}, {"luban", luban}, {"panel_width", panel_width},
                                                                         {"on_desktop", on_desktop}, {"phone", phone}, {"package_source", package_source}, {"window_style", window_style},
-                                                                        {"bar_room", omui::window().bar_room}};
+                                                                        {"reopens", reopens}, {"bar_room", omui::window().bar_room}};
             const auto found = given.find(wanted);
             return found == given.end() ? std::nullopt : std::optional{found->second};
         };
@@ -899,6 +942,7 @@ struct App::State {
                                narrow.set(Value(now < kNarrowBelow));
                                wide = static_cast<float>(now), high = static_cast<float>(said.get("height")->as_double());
                                sizes_card();
+                               shows_tabs();
                                panel_width.set(Value(std::min<double>(340, now - 40)));
                                if (floating)
                                    floating->room({static_cast<float>(said.get("x")->as_double()), static_cast<float>(said.get("y")->as_double()),
