@@ -1,3 +1,5 @@
 target/
-.mcpp/
-.claude/
+.mtest/
+mcpp.lock
+compile_commands.json
+.xlings/

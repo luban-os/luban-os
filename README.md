@@ -1,18 +1,36 @@
 # Luban OS
 
-The app of Luban OS: a terminal, with the systems, agents and permissions of a machine beside it. One interface written with
-[omui](https://github.com/meng-engine/omui), the same on Linux, macOS, Windows and Android, each with a thin shell of its own.
+The application of Luban OS: a terminal, with the systems, agents and permissions of a machine behind Mui's avatar.
+It is written with [omui](https://github.com/meng-engine/omui), and runs the same code on a computer and a phone.
 
-**Status:** designed, not yet built. There is nothing here to run.
+- Design: [docs/design.md](docs/design.md) · [中文](docs/design.zh.md)
+- What it asks of the machine goes through `luban`; it keeps no record of its own.
 
-What it is to be:
+## Build and run
 
-- It opens as a terminal. Systems, agents and permissions are loaded after it.
-- What it shows comes from `luban --json` or an event on the bus, and what it does is a `luban` command.
-- The three desktop platforms come first; Android is another shell around the same interface.
+```
+xlings install          # mcpp, mtest
+mcpp run                # on this computer
+mcpp test               # without a screen
+```
 
-Systems, runs and permissions themselves are [luban](https://github.com/luban-os/luban)'s.
+Without a window, for a picture: `mcpp run -- --headless --png out.png --size 1180x760 [--dark]`.
 
-## License
+Android (10 and later): `mcpp pack --target aarch64-linux-android --pkg-format apk` (`x86_64` for an emulator). For a
+package that carries `luban`, make its parts for that ABI with `tools/android-payload.sh` and set
+`LUBAN_ANDROID_PAYLOAD` to them.
+
+A computer's build and package (`mcpp pack`) carry `luban` and `xlings` beside the application; what the machine already
+has is used first. One file for Linux, macOS and Windows: `mcpp build --target x86_64-openkal` (or `aarch64-openkal`),
+run by `okrun` ([design §5](docs/design.md#one-file-for-every-system)).
+
+## Layout
+
+| Path | What is there |
+|---|---|
+| `ui/` | the views, in TypeScript with `openmui`, and the words (`en`, `zh-Hans`) |
+| `src/` | what is read from `luban`, the terminals, the avatar, the theme |
+| `assets/` | the icon |
+| `tests/` | the rows made of `luban`'s answers, the pages without a screen, a terminal |
 
 Apache-2.0.
